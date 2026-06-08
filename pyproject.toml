@@ -43,7 +43,8 @@ dependencies = [
 
     # Infer
     "onnx>=1.16.0",
-    "onnxruntime>=1.19.0",
+    "onnxruntime<=1.18.0; python_version <= '3.9'",
+    "onnxruntime>=1.19.0; python_version >= '3.10'",
     "onnxscript>=0.2.0",
 ]
 
@@ -53,6 +54,11 @@ dev = [
     "pytest>=8.3.0",
     "pylint>=3.3.0",
     "black>=24.8.0",
+<<<<<<< HEAD
+=======
+    "pip-audit>=2.9.0; python_version == '3.9'",
+    "pip-audit>=2.10.0; python_version >= '3.10'",
+>>>>>>> b743d4f (feat: add github ci workflow for unit tests (#5))
 ]
 
 [tool.setuptools]
