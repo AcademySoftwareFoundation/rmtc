@@ -745,7 +745,7 @@ class Config:
         if path is None:
             path = self._find_config(name=name)
         if path is not None:
-            self._load_config(path=path)
+            self._load_config(path=Path(path))
 
     def __str__(self):
         return f"{self._config_path}, overrides: {self._overrides}"
