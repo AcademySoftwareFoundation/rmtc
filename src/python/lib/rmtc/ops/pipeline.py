@@ -3,53 +3,62 @@
 
 from abc import ABC, abstractmethod
 
-from rmtc.ops.artifacts import Artifact
+from rmtc.ops.artifacts import Artifact, IO
 from rmtc.system import RMTCException, Logger, URI
 from rmtc.track.entities import Run, Weights, Checkpoint
 
 
 class BaseReaderWriter(ABC):
+    @abstractmethod
+    def create_io(self, artifact: Artifact) -> IO:
+        """
+        Return an IO suitable for the given artifact
+        """
+        pass
 
     @abstractmethod
-    def is_uri_supported(self, uri):
+    def is_uri_supported(self, uri: URI) -> bool:
         """
         Is the artifact supported by this manager
         """
-        return False
+        pass
 
     @abstractmethod
-    def create_transient_uri(self, name):
+    def create_transient_uri(self, name: str) -> URI:
         """
         Create a new root URI that is temporary
         """
-        return None
+        pass
 
     @abstractmethod
-    def create_uri(self, artifact, root):
+    def create_uri(self, artifact: Artifact, root: URI) -> URI:
         """
         Derive the artifact URI beneath the given root URI.
         """
-        return None
+        pass
 
     @abstractmethod
-    def prepare(self, uri):
+    def prepare(self, uri: URI) -> bool:
         """
         Make the URI target writable by creating parent folders.
         Usually happens before the write itself.
         """
-        return None
+        pass
 
     @abstractmethod
-    def delete_uri(self, uri):
-        return None
+    def delete_uri(self, uri: URI) -> bool:
+        """
+        Delete the URI
+        """
+        pass
 
     @abstractmethod
-    def is_immutable(self):
+    def is_immutable(self) -> bool:
         """Can this system actually write out"""
         pass
 
     @abstractmethod
-    def init(self, artifacts):
+    def init(self, artifacts: list[Artifact]) -> bool:
         """Init the artifacts with URIs"""
         pass
 
@@ -78,6 +87,13 @@ class BaseReaderWriter(ABC):
     def exists(self, uris: list[URI]) -> bool:
         pass
 
+    @abstractmethod
+    def hash_artifacts(self, artifacts):
+        """
+        Hash the artifact contents
+        """
+        pass
+
 
 class ReaderWriter(BaseReaderWriter):
     """
@@ -85,15 +101,32 @@ class ReaderWriter(BaseReaderWriter):
     Implements most of the interface but resolve
     """
 
-    def __init__(self, env_manager, log, publisher, immutable=True):
+    def __init__(
+        self,
+        env_manager,
+        log,
+        publisher,
+        immutable=True,
+        ios=None,
+    ):
         self._publisher = publisher
         self._log = log
         self._env_manager = env_manager
         self._immutable = immutable
+        self._ios = ios if ios is not None else {}
         if publisher is None:
             raise RMTCException("No publisher passed in")
         if env_manager is None:
             raise RMTCException("No environment manager passed in")
+
+    def create_io(self, artifact):
+        for io in self._ios:
+            if not io.is_artifact_supported(artifact):
+                continue
+            if not io.is_uri_supported(artifact.uri):
+                continue
+            return io()
+        return None
 
     def is_immutable(self):
         return self._immutable
@@ -262,7 +295,6 @@ class ReaderWriter(BaseReaderWriter):
 
 
 class Builder(ABC):
-
     @abstractmethod
     def is_supported(self, artifact):
         """
@@ -345,6 +377,19 @@ class AssetManager:
     def publisher(self):
         return self._publisher
 
+    def verify(self, artifacts):
+        hashes = self._readerwriter.hash_artifacts(artifacts)
+        for hashed, artifact in zip(hashes, artifacts):
+            if artifact.checksum != hashed:
+                return False
+        return True
+
+    def hash_artifacts(self, artifacts):
+        hashes = self._readerwriter.hash_artifacts(artifacts)
+        for hashed, artifact in zip(hashes, artifacts):
+            artifact.checksum = hashed
+        return True
+
     def is_supported(self, artifact):
         return self._readerwriter.is_uri_supported(artifact.uri)
 
@@ -373,8 +418,10 @@ class AssetManager:
     def read(self, artifacts: list[Artifact], metadata: dict = None) -> bool:
         return self._readerwriter.read(artifacts, metadata=metadata)
 
-    def write(self, artifacts: list[Artifact], **kwargs) -> bool:
-        return self._readerwriter.write(artifacts)
+    def write(self, artifacts: list[hash], **kwargs) -> bool:
+        written = self._readerwriter.write(artifacts)
+        hashed = self.hash_artifacts(artifacts)
+        return written and hashed
 
     def reset(self, artifacts: list[Artifact]) -> bool:
         return self._readerwriter.reset(artifacts)

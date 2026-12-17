@@ -15,7 +15,7 @@ def parse_requirements(path):
     and return them
     """
     packages = []
-    with open(path, "r", encoding="utf-8") as file:
+    with open(path, "r", newline="", encoding="utf-8") as file:
         for line in file:
             line = line.strip()
             if line.startswith("#"):
@@ -164,7 +164,6 @@ class UV(PackageTracker):
 
 
 class UVPip(PackageTracker):
-
     def setup_packages(self, packages):
         for package in packages:
 

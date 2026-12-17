@@ -57,6 +57,9 @@ dependencies = [
 
     # NodeGraphQt
     "nodegraphqt>=0.6.38",
+
+    # Blake 3
+    "blake3>=1.0.8",
 ]
 
 [project.optional-dependencies]
@@ -67,6 +70,10 @@ dev = [
     "black>=24.8.0",
     "pip-audit>=2.9.0; python_version == '3.9'",
     "pip-audit>=2.10.0; python_version >= '3.10'",
+]
+gui = [
+    "PySide2==5.15.2.1; python_version < '3.10'",
+    "PySide6; python_version >= '3.10'",
 ]
 
 [tool.setuptools]

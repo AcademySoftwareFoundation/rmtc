@@ -120,7 +120,6 @@ class Packager(Entity, ABC):
 
 
 class PackagerStack(Packager):
-
     def __init__(self, stack=None):
         super(PackagerStack, self).__init__()
         self.add_property("stack", [Packager], stack, direction=IN)
@@ -313,7 +312,6 @@ class Process(Entity, ABC):
 
 
 class ProcessInverter(Process):
-
     def __init__(self, process):
         super(ProcessInverter, self).__init__()
         self.add_property("process", Process, process, direction=IN)
@@ -326,7 +324,6 @@ class ProcessInverter(Process):
 
 
 class ProcessBypass(Process):
-
     def run(self, tensors: tuple[Array]) -> tuple[Array]:
         return tensors
 
@@ -335,7 +332,6 @@ class ProcessBypass(Process):
 
 
 class ProcessTensor(Process):
-
     def __init__(self, tensor=0, process=None):
         """Initialize the ProcessTensor with a process to invert."""
         super(ProcessTensor, self).__init__()

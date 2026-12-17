@@ -7,6 +7,7 @@ import rmtc
 import rmtc.track
 
 from rmtc.core.track.publishing.publishers.filesystem import DiskPublisher
+from rmtc.core.system.secrets.environment import EnvironmentSecrets
 from rmtc.track.entities import Party
 from rmtc.system import Logger
 from rmtc.ops.scheduling import Status
@@ -32,7 +33,9 @@ log                 = Logger()
 objects             = Objects()
 factory             = Factory(log=log)
 publisher           = DiskPublisher(log=log, immutable=False)
-credentials         = (args.username, args.password)
+secrets             = EnvironmentSecrets()
+secrets             .set_secret("RMTC_USER", args.username)
+secrets             .set_secret("RMTC_PW", args.password)
 store               = Neo4jDatabase(
     name            = config["rmtc_store"]["name"],
     uri             = URI(config["rmtc_store"]["uri"]),
@@ -43,7 +46,7 @@ store               = Neo4jDatabase(
 rmtc_tracking       = rmtc.track.Tracking(
     store           = store,
     publisher       = publisher,
-    credentials     = credentials,
+    secrets         = secrets,
     log             = log,
     objects         = objects,
     factory         = factory,

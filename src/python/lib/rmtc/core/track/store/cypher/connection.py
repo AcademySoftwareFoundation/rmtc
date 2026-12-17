@@ -18,11 +18,17 @@ query string that doesn't match on ID specifically, uses the store name.
 
 import json
 import re
+from collections import defaultdict
 
 from abc import abstractmethod
 
 from rmtc.track.store import Queries, Connection, Proxy
-from rmtc.system.objects import PropertyType, PropertyContainer, Property, Unlocked
+from rmtc.system.objects import (
+    PropertyType,
+    PropertyContainer,
+    Property,
+    Unlocked,
+)
 from rmtc.system import (
     Datetime,
     Version,
@@ -302,12 +308,7 @@ class CypherConnection(Connection):
 
                 # check name
                 if not Property.valid_name(prop_name):
-                    self.log.warning(f"Insecure prop name '{prop_name}'")
-                    continue
-
-                # dicts currently don't save to the store
-                if prop_type == PropertyType.DICT:
-                    self.log.warning(f"Dictionaries not supported: '{prop_name}'")
+                    self.store.log.warning(f"Insecure prop name '{prop_name}'")
                     continue
 
                 # datetime arrays cannot be well managed
@@ -315,7 +316,9 @@ class CypherConnection(Connection):
                     prop_type == PropertyType.DATETIME
                     and prop.container_type == PropertyContainer.ARRAY
                 ):
-                    self.log.warning(f"Datetime arrays not supported: '{prop_name}'")
+                    self.store.log.warning(
+                        f"Datetime arrays not supported: '{prop_name}'"
+                    )
                     continue
 
                 # build params
@@ -420,12 +423,6 @@ class CypherConnection(Connection):
                     WHERE a._obj_id=$a_obj_id AND a._store=$store
                     MATCH (b:{other.class_category}) WHERE b._obj_id=$b_obj_id AND b._store=$store
                 """
-                if prop.is_inputoutput():
-                    self.store.log.warning(
-                        f"Can't have an INOUT relation property: {entity.name}.{prop_name}"
-                    )
-                    continue
-
                 if prop.is_output():
                     query += f"""
                         MERGE (a)-[r:{prop_name}]->(b)
@@ -538,10 +535,10 @@ class CypherConnection(Connection):
                     # get value to infer type from
                     prop_value = result["node_props"][prop_name]
                     prop_type = str
-                    if isinstance(prop_value, int):
-                        prop_type = int
-                    elif isinstance(prop_value, bool):
+                    if isinstance(prop_value, bool):
                         prop_type = bool
+                    elif isinstance(prop_value, int):
+                        prop_type = int
                     elif isinstance(prop_value, float):
                         prop_type = float
                     elif isinstance(prop_value, str):
@@ -690,11 +687,6 @@ class CypherConnection(Connection):
                 raise RMTCException(f"Insecure prop name '{prop_name}'")
 
             # query based on direction
-            if prop.is_inputoutput():
-                self.store.log.warning(
-                    f"Can't have an INOUT relation property: {entity.name}.{prop_name}"
-                )
-                continue
             if prop.is_output():
                 query = f"""
                     MATCH (a:{entity.class_category})-[r:{prop_name}]->(b) 
@@ -703,6 +695,8 @@ class CypherConnection(Connection):
                 query = f"""
                     MATCH (a:{entity.class_category})<-[r:{prop_name}]-(b) 
                 """
+            else:
+                raise RMTCException(f"Weird prop state: {entity}.{prop_name}")
             query += """
                 WHERE a._obj_id=$obj_id AND a._store=$store AND b._store=$store
                 RETURN b._obj_id AS id
@@ -866,6 +860,7 @@ class CypherQueries(Queries):
     def get_models(
         self,
         name=None,
+        model_id=None,
         model_license=None,
         exact=True,
         version=None,
@@ -875,6 +870,20 @@ class CypherQueries(Queries):
         limit=None,
     ):
         """Query models by name, creation window and license."""
+
+        # HACK: prioritise model_id first
+        if model_id is not None:
+            query = "MATCH (n:Model) WHERE n.model_id=$model_id\n"
+            tail, params = self._build_tail("n", limit=limit)
+            query += tail
+            results = self.connection.read_query(
+                query,
+                model_id=model_id,
+                **params,
+            )
+            return [result["id"] for result in results]
+
+        # otherwise get as an entity
         return self._get_entities(
             categories=["Model"],
             name=name,
@@ -886,6 +895,34 @@ class CypherQueries(Queries):
             latest=latest,
             limit=limit,
         )
+
+    def get_weights(self, models, latest=False):
+        """Query weights by associated models"""
+        obj_ids = [model.obj_id for model in models]
+
+        rows = []
+        for rank, label in enumerate(("Weights", "Checkpoint")):
+            query = f"""
+                MATCH (w:{label})<-[:model]-(m:Model)
+                WHERE m._obj_id IN $obj_ids AND m._store=$store AND w._store=$store
+                RETURN m._obj_id AS model, w._obj_id AS id, w.instantiated_at AS instantiated_at
+            """
+            results = self.connection.read_query(
+                query, store=self.connection.store.name, obj_ids=obj_ids
+            )
+            for row in results:
+                rows.append({**row, "rank": rank})
+
+        # Prefer Weights over Checkpoints
+        rows.sort(key=lambda r: str(r["instantiated_at"] or ""), reverse=True)
+        rows.sort(key=lambda r: r["rank"])
+
+        model_to_weights = defaultdict(list)
+        for row in rows:
+            if latest and model_to_weights[row["model"]]:
+                continue
+            model_to_weights[row["model"]].append(row["id"])
+        return model_to_weights
 
     def get_datasets(
         self,
@@ -956,37 +993,79 @@ class CypherQueries(Queries):
             limit=limit,
         )
 
-    def get_sources(self, entities, limit=None):
-        obj_ids = [entity.obj_id for entity in entities]
-        query = """
-                MATCH (b)-[]->(a) WHERE a._obj_id IN $obj_ids AND a._store=$store AND b._store=$store
-                RETURN b._obj_id AS id
-            """
-        limit = limit or self.connection.limit
-        if limit is not None:
-            query += """
-                LIMIT $limit
-            """
-        results = self.connection.read_query(
-            query, obj_ids=obj_ids, store=self.connection.store.name, limit=limit
-        )
-        return [result["id"] for result in results]
+    def get_artifacts(
+        self,
+        uris,
+        categories,
+        limit=None,
+    ):
+        # check category
+        if categories is not None:
+            for category in categories:
+                if not category.isalnum():
+                    raise RMTCException(f"Invalid category {category}")
 
-    def get_related(self, entities, limit=None):
+        found = []
+        for category in categories:
+            query = f"MATCH (n:{category}) WHERE n._store=$store AND n.uri in $uris\n"
+            params = {"uris": [str(uri) for uri in uris]}
+
+            # return
+            tail, tail_params = self._build_tail("n", limit=limit)
+            query += tail
+            params.update(tail_params)
+
+            # execute
+            results = self.connection.read_query(
+                query,
+                store=self.connection.store.name,
+                **params,
+            )
+            found.extend(results)
+        return self._resolve(found, limit=limit)
+
+    def get_sources(self, entities, relations=None, limit=None):
+        if relations is None:
+            relations = [""]
+        result_ids = []
         obj_ids = [entity.obj_id for entity in entities]
-        query = """
-                MATCH (a)-[]-(b) WHERE a._obj_id IN $obj_ids AND a._store=$store AND b._store=$store
-                RETURN b._obj_id AS id
-            """
-        limit = limit or self.connection.limit
-        if limit is not None:
-            query += """
-                LIMIT $limit
-            """
-        results = self.connection.read_query(
-            query, obj_ids=obj_ids, store=self.connection.store.name, limit=limit
-        )
-        return [result["id"] for result in results]
+        for relation in relations:
+            relation = f":{relation}" if relation else ""
+            query = f"""
+                    MATCH (b)-[{relation}]->(a) WHERE a._obj_id IN $obj_ids AND a._store=$store AND b._store=$store
+                    RETURN b._obj_id AS id
+                """
+            limit = limit or self.connection.limit
+            if limit is not None:
+                query += """
+                    LIMIT $limit
+                """
+            results = self.connection.read_query(
+                query, obj_ids=obj_ids, store=self.connection.store.name, limit=limit
+            )
+            result_ids.extend([result["id"] for result in results])
+        return result_ids
+
+    def get_related(self, entities, relations=None, limit=None):
+        if relations is None:
+            relations = [""]
+        result_ids = []
+        for relation in relations:
+            obj_ids = [entity.obj_id for entity in entities]
+            query = f"""
+                    MATCH (a)-[:{relation}]-(b) WHERE a._obj_id IN $obj_ids AND a._store=$store AND b._store=$store
+                    RETURN b._obj_id AS id
+                """
+            limit = limit or self.connection.limit
+            if limit is not None:
+                query += """
+                    LIMIT $limit
+                """
+            results = self.connection.read_query(
+                query, obj_ids=obj_ids, store=self.connection.store.name, limit=limit
+            )
+            result_ids.extend([result["id"] for result in results])
+        return result_ids
 
     def get_descendents(self, entities, limit=None):
         obj_ids = [entity.obj_id for entity in entities]
@@ -1004,23 +1083,123 @@ class CypherQueries(Queries):
         )
         return [result["id"] for result in results]
 
-    def get_derivatives(self, entities, limit=None):
+    def get_derivatives(self, entities, relations=None, limit=None):
+        if relations is None:
+            relations = [""]
+        result_ids = []
         obj_ids = [entity.obj_id for entity in entities]
-        query = """
-                MATCH (a)-[]->(b) WHERE a._obj_id IN $obj_ids AND a._store=$store AND b._store=$store
-                RETURN b._obj_id AS id
-            """
-        limit = limit or self.connection.limit
-        if limit is not None:
-            query += """
-                LIMIT $limit
-            """
-        results = self.connection.read_query(
-            query, obj_ids=obj_ids, store=self.connection.store.name, limit=limit
-        )
-        return [result["id"] for result in results]
+        for relation in relations:
+            relation = f":{relation}" if relation else ""
+            query = f"""
+                    MATCH (a)-[{relation}]->(b) WHERE a._obj_id IN $obj_ids AND a._store=$store AND b._store=$store
+                    RETURN b._obj_id AS id
+                """
+            limit = limit or self.connection.limit
+            if limit is not None:
+                query += """
+                    LIMIT $limit
+                """
+            results = self.connection.read_query(
+                query, obj_ids=obj_ids, store=self.connection.store.name, limit=limit
+            )
+            result_ids.extend([result["id"] for result in results])
+        return result_ids
+
+    def trace_relations(
+        self,
+        entities,
+        relations=None,
+        limit=None,
+        max_depth=10,
+    ):
+        """
+        Get the lineage for each entity - which is a dict of
+        entity id then it's lineage entities ordered by depth
+        """
+        trace = {}
+        for entity in entities:
+            depth = {entity.obj_id: 0}
+            current_ids = [entity.obj_id]
+            for level in range(1, max_depth + 1):
+                lineage = self._trace_relations(
+                    current_ids, relations=relations, limit=limit
+                )
+                if not lineage:
+                    break
+                for obj_id in lineage:
+                    depth[obj_id] = level
+                current_ids = lineage
+            trace[entity.obj_id] = sorted(
+                depth,
+                key=lambda i: depth[i],  # pylint: disable=cell-var-from-loop
+                reverse=True,
+            )
+        return trace
+
+    def _trace_relations(self, obj_ids, relations=None, limit=None):
+        if relations is None:
+            relations = [""]
+        result_ids = set()
+        for r in relations:
+            relation = f":{r}" if r else ""
+            query = f"""
+                    MATCH (b)-[{relation}]->(a) 
+                    WHERE a._obj_id IN $obj_ids 
+                    AND a._store=$store 
+                    AND b._store=$store
+                    RETURN b._obj_id AS id
+                """
+            limit = limit or self.connection.limit
+            if limit is not None:
+                query += """
+                    LIMIT $limit
+                """
+            results = self.connection.read_query(
+                query, obj_ids=obj_ids, store=self.connection.store.name, limit=limit
+            )
+            result_ids.update([result["id"] for result in results])
+        return sorted(list(result_ids))
 
     def get_licenses(
+        self,
+        name=None,
+        artifact=None,
+        exact=True,
+        version=None,
+        instantiated_after=None,
+        instantiated_before=None,
+        latest=False,
+        limit=None,
+    ):
+        """Query licenses by name, artifact, and creation window."""
+        clause, params = self._build_filters(
+            "n",
+            name=name,
+            exact=exact,
+            version=version,
+            instantiated_after=instantiated_after,
+            instantiated_before=instantiated_before,
+        )
+        query = f"MATCH (n:License) WHERE n._store=$store {clause}\n"
+
+        if artifact is not None:
+            query += "MATCH (n)-[:licenses]->(m) WHERE m._obj_id=$artifact\n"
+            params["artifact"] = artifact.obj_id
+
+        # return
+        tail, tail_params = self._build_tail("n", latest=latest, limit=limit)
+        query += tail
+        params.update(tail_params)
+
+        # execute
+        results = self.connection.read_query(
+            query,
+            store=self.connection.store.name,
+            **params,
+        )
+        return self._resolve(results, latest=latest, limit=limit)
+
+    def get_rights(
         self,
         name=None,
         exact=True,
@@ -1032,7 +1211,7 @@ class CypherQueries(Queries):
     ):
         """Query licenses by name and creation window."""
         return self._get_entities(
-            categories=["License"],
+            categories=["Right"],
             name=name,
             exact=exact,
             version=version,
@@ -1041,6 +1220,109 @@ class CypherQueries(Queries):
             latest=latest,
             limit=limit,
         )
+
+    def get_approvals(
+        self,
+        name=None,
+        artifact=None,
+        context=None,
+        permitted_uses=None,
+        excluded_uses=None,
+        status=None,
+        exact=True,
+        version=None,
+        instantiated_after=None,
+        instantiated_before=None,
+        latest=False,
+        limit=None,
+    ):
+        """Query approvals by name, creation window and related entities."""
+        approvals = set()
+
+        # get specific approvals
+        clause, params = self._build_filters(
+            "n",
+            name=name,
+            exact=exact,
+            version=version,
+            instantiated_after=instantiated_after,
+            instantiated_before=instantiated_before,
+        )
+        query = f"MATCH (n:Approval) WHERE n._store=$store {clause}\n"
+        if artifact is not None:
+            query += "MATCH (m)-[:artifacts]->(n) WHERE m._obj_id=$artifact\n"
+            params["artifact"] = artifact.obj_id
+        if context is not None:
+            query += "MATCH (c)-[:contexts]->(n) WHERE c._obj_id=$context\n"
+            params["context"] = context.obj_id
+        if permitted_uses is not None:
+            query += (
+                "MATCH (p)-[:permitted_uses]->(n) WHERE p._obj_id=$permitted_uses\n"
+            )
+            params["permitted_uses"] = permitted_uses.obj_id
+        if excluded_uses is not None:
+            query += "MATCH (e)-[:excluded_uses]->(n) WHERE e._obj_id=$excluded_uses\n"
+            params["excluded_uses"] = excluded_uses.obj_id
+        if status is not None:
+            query += "MATCH (n) WHERE n.status=$status\n"
+            params["status"] = status.name
+        tail, tail_params = self._build_tail("n", latest=latest, limit=limit)
+        query += tail
+        params.update(tail_params)
+        results = self.connection.read_query(
+            query,
+            store=self.connection.store.name,
+            **params,
+        )
+        approvals.update(self._resolve(results, latest=latest, limit=limit))
+
+        return list(approvals)
+
+    def get_uses(
+        self,
+        name=None,
+        exact=True,
+        limit=None,
+    ):
+        return self._get_entities(
+            categories=["Use"],
+            name=name,
+            exact=exact,
+            limit=limit,
+        )
+
+    def get_contexts(
+        self,
+        string=None,
+        exact=True,
+        limit=None,
+    ):
+        query = "MATCH (n:Context) WHERE n._store=$store AND "
+        params = {}
+        if exact:
+            query += "n.string = $string"
+            params["string"] = string
+        else:
+            query += "n.string =~ $string"
+            params["string"] = f"{string}.*"
+        query += " RETURN n._obj_id AS id"
+
+        # return
+        limit = limit or self.connection.limit
+        if limit is not None:
+            query += """
+                LIMIT $limit
+            """
+            params["limit"] = limit
+
+        # execute
+        results = self.connection.read_query(
+            query,
+            store=self.connection.store.name,
+            **params,
+        )
+
+        return [result["id"] for result in results]
 
     def get_inferences(
         self,
@@ -1248,6 +1530,7 @@ class CypherQueries(Queries):
         alias,
         name=None,
         exact=True,
+        aliases=True,
         version=None,
         instantiated_after=None,
         instantiated_before=None,
@@ -1261,14 +1544,23 @@ class CypherQueries(Queries):
         clauses = []
         params = {}
 
+        # check name, or if aliases is true - check for aliases too
         if name is not None:
             if exact:
-                clauses.append(f"{alias}.name = $name")
+                if aliases:
+                    clauses.append(
+                        f"({alias}.name = $name OR $name IN {alias}.aliases)"
+                    )
+                else:
+                    clauses.append(f"{alias}.name = $name")
                 params["name"] = name
             else:
-                # contains match, case insensitive - the name is escaped so
-                # regex metacharacters in it are matched literally
-                clauses.append(f"{alias}.name =~ $name")
+                if aliases:
+                    clauses.append(
+                        f"({alias}.name =~ $name OR $name IN {alias}.aliases)"
+                    )
+                else:
+                    clauses.append(f"{alias}.name =~ $name")
                 params["name"] = f"(?i).*{re.escape(name)}.*"
 
         if version is not None:

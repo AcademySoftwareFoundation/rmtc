@@ -3,7 +3,7 @@
 
 from rmtc.core.ops.artifacts.torch.weights import TorchWeights
 from rmtc.core.ops.artifacts.torch.checkpoints import TorchCheckpoint
-from rmtc.system import URI, RMTCException, Device
+from rmtc.system import RMTCException, Device
 from rmtc.ops.artifacts import Model
 
 
@@ -24,7 +24,7 @@ class TorchModel(Model):
         self,
         name=None,
         context=None,
-        uri=URI(),
+        uri=None,
         torch_model=None,
         io=None,
         licenses=None,
@@ -103,6 +103,9 @@ class TorchModel(Model):
         """
         if self._model is None:
             raise RMTCException(f"Invalid model: {self.uri}")
+        if len(weights) != 1:
+            raise RMTCException("Only single weights permitted")
+        weights = weights[0]
         if not weights.is_valid():
             raise RMTCException(f"Invalid weights {weights}")
         if not isinstance(weights, TorchWeights):

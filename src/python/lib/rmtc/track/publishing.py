@@ -5,7 +5,6 @@ from abc import ABC, abstractmethod
 
 
 class Publisher(ABC):
-
     @abstractmethod
     def resolve(self, uris):
         pass

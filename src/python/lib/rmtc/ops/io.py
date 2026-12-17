@@ -15,7 +15,7 @@ class BaseIO(ABC):
     """
 
     @abstractmethod
-    def get_artifact_type(self):
+    def get_artifact_types(self):
         """
         Return back the artifact type that this works with
         """
@@ -32,6 +32,13 @@ class BaseIO(ABC):
     def create_name(self, artifact):
         """
         Construct a suitable filename for this artifact - not full path
+        """
+        pass
+
+    @abstractmethod
+    def hash_uri(self, uri, artifact):
+        """
+        Hash the artifact uri and return
         """
         pass
 
@@ -83,7 +90,6 @@ class BaseIO(ABC):
 
 
 class IO(Entity, BaseIO):
-
     def init(self, artifact, asset_manager):
         """
         Most IOs don't need to do this - so provide a default
@@ -97,11 +103,6 @@ class IO(Entity, BaseIO):
     def create_name(self, artifact):
         return None
 
-    @classmethod
-    def category(cls):
-        """Get the entity type name."""
-        return "IO"
-
     def is_uri_supported(self, uri):
         return self.get_scheme() == uri.scheme
 
@@ -111,6 +112,14 @@ class IO(Entity, BaseIO):
         """
         if artifact.uri.scheme != self.get_scheme():
             return False
-        if not isinstance(artifact, self.get_artifact_type()):
+        if not isinstance(artifact, self.get_artifact_types()):
             return False
         return True
+
+    def hash_uri(self, uri, artifact):
+        return None
+
+    @classmethod
+    def category(cls):
+        """Get the entity type name."""
+        return "IO"

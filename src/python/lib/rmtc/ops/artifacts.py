@@ -10,9 +10,12 @@ These classes don't hold member variables and don't have an __init__ or __del__
 """
 
 import enum
+import os
 
 from typing import Any, Optional
 from abc import ABC, abstractmethod
+
+from blake3 import blake3
 
 from rmtc.track import entities
 
@@ -20,7 +23,7 @@ from rmtc.ops.process import Packager
 from rmtc.ops.tensor import Array, Tensor
 from rmtc.ops.io import IO
 from rmtc.system.objects import IN, OUT
-from rmtc.system import URI, RMTCException, Device, Type
+from rmtc.system import RMTCException, Device, Type
 from rmtc.system.containers import (
     Table,
     Order,
@@ -50,15 +53,21 @@ class Runner(entities.Entity):
     datatypes and converting into the model format and back
     """
 
-    def __call__(self, model, inputs, training=False):
+    def __init__(
+        self,
+        name=None,
+    ):
+        super(Runner, self).__init__(name=name)
+
+    def __call__(self, model, inputs, training=False, **kwargs):
         return self.run(model, inputs)
 
     @abstractmethod
-    def run(self, model, inputs):
+    def run(self, model, inputs, **kwargs):
         """
         Override this for a custom call
         """
-        return model.run(inputs)
+        return model.run(inputs, **kwargs)
 
     @classmethod
     def category(cls):
@@ -163,7 +172,8 @@ class Weights(entities.Weights, Artifact, ABC):
         self,
         name=None,
         context=None,
-        uri=URI(),
+        delivery=None,
+        uri=None,
         version=None,
         io=None,
         model=None,
@@ -176,6 +186,7 @@ class Weights(entities.Weights, Artifact, ABC):
         super(Weights, self).__init__(
             name=name,
             context=context,
+            delivery=delivery,
             uri=uri,
             version=version,
             model=model,
@@ -222,7 +233,8 @@ class Checkpoint(entities.Checkpoint, Artifact, ABC):
         self,
         model=None,
         context=None,
-        uri=URI(),
+        delivery=None,
+        uri=None,
         version=None,
         io=None,
         licenses=None,
@@ -235,6 +247,7 @@ class Checkpoint(entities.Checkpoint, Artifact, ABC):
             uri=uri,
             version=version,
             context=context,
+            delivery=delivery,
             model=model,
             licenses=licenses,
             dependencies=dependencies,
@@ -272,7 +285,6 @@ class Checkpoint(entities.Checkpoint, Artifact, ABC):
 
 
 class Pod(ABC):
-
     @property
     def value(self):
         return self.get()
@@ -314,7 +326,8 @@ class Asset(entities.Asset, Artifact, ABC):
         self,
         name=None,
         context=None,
-        uri=URI(),
+        delivery=None,
+        uri=None,
         version=None,
         io=None,
         licenses=None,
@@ -330,6 +343,7 @@ class Asset(entities.Asset, Artifact, ABC):
             context=context,
             licenses=licenses,
             dependencies=dependencies,
+            delivery=delivery,
         )
         # NOTE:assets don't own their IOs, these are provided by the containing dataset
         self.add_property("io", IO, io, direction=IN, member=False)
@@ -429,6 +443,11 @@ class Asset(entities.Asset, Artifact, ABC):
     def structure(self):
         pass
 
+    @classmethod
+    def category(cls):
+        """Get the entity type name."""
+        return "Asset"
+
 
 class ModelType(enum.IntEnum):
     """Model labels used for hints in training configuration"""
@@ -467,6 +486,7 @@ class Model(entities.Model, Artifact, ABC):
         name=None,
         model_id=None,
         context=None,
+        delivery=None,
         uri=None,
         version=None,
         input_names=None,
@@ -490,6 +510,7 @@ class Model(entities.Model, Artifact, ABC):
             name=name,
             model_id=model_id,
             context=context,
+            delivery=delivery,
             uri=uri,
             version=version,
             licenses=licenses,
@@ -627,7 +648,7 @@ class Model(entities.Model, Artifact, ABC):
                 return False
         return True
 
-    def __call__(self, inputs):
+    def __call__(self, inputs, **kwargs):
         """
         This method wraps inference with a runner
         Validating both input and output
@@ -640,9 +661,9 @@ class Model(entities.Model, Artifact, ABC):
 
         # execute
         if self.runner is not None:
-            outputs = self.runner(self, inputs)
+            outputs = self.runner(self, inputs, **kwargs)
         else:
-            outputs = self.run(inputs)
+            outputs = self.run(inputs, **kwargs)
 
         # check
         for batch in outputs:
@@ -655,6 +676,7 @@ class Model(entities.Model, Artifact, ABC):
     def run(
         self,
         inputs: list[list[Asset]],  # a batch
+        **kwargs,
     ) -> list[list[Asset]]:
         """
         Run inference on the provided assets.
@@ -873,6 +895,7 @@ class Dataset(entities.Dataset, Table, Artifact):
         self,
         name=None,
         context=None,
+        delivery=None,
         uri=None,
         version=None,
         licenses=None,
@@ -886,6 +909,7 @@ class Dataset(entities.Dataset, Table, Artifact):
         super(Dataset, self).__init__(
             name=name,
             context=context,
+            delivery=delivery,
             uri=uri,
             version=version,
             licenses=licenses,
@@ -1119,11 +1143,33 @@ class AggregationIO(IO):
     def get_scheme(self):
         return None
 
-    def get_artifact_type(self):
-        return Aggregation
+    def get_artifact_types(self):
+        return (Aggregation,)
 
     def is_uri_supported(self, uri):
         return True
+
+    def hash_uri(self, uri, artifact):
+
+        # construct a hasher
+        hasher = blake3()
+
+        # attempt to has ourselves
+        if uri is not None:
+            path = str(uri.path)
+            if os.path.isfile(path) and os.path.getsize(path) > 0:
+                hasher.update_mmap(path)
+
+        # hash the contents and add
+        for dataset in artifact.datasets:
+            if dataset.io is not None:
+                hashed = dataset.io.hash_uri(dataset.uri, dataset)
+                if hashed is None:
+                    return None
+                hasher.update(bytes.fromhex(hashed))
+
+        # return
+        return hasher.hexdigest()
 
     def read(self, uri, artifact, asset_manager):
         asset_manager.read(artifact.datasets)
@@ -1328,82 +1374,7 @@ class Aggregation(Dataset, Table, Artifact):
         remaining = self.empty_row(row)
         return len(remaining) == 0
 
-
-class Collection(Asset):
-    """
-    A homogenous asset array of assets - NOT A DATASET
-    E.g. a multi layer EXR or image sequence
-    """
-
-    def __init__(
-        self,
-        asset_type=None,
-        name=None,
-        context=None,
-        uri=URI(),
-        version=None,
-        io=None,
-        licenses=None,
-        dependencies=None,
-    ):
-        """Initialize the asset."""
-        super(Collection, self).__init__(
-            uri=uri,
-            version=version,
-            name=name,
-            context=context,
-            io=io,
-            licenses=licenses,
-            dependencies=dependencies,
-        )
-        self.add_property("asset_type", Type, asset_type)
-        self._assets = []
-        self._tensor_cache = None
-
-    def __len__(self):
-        return len(self._assets)
-
-    def __getitem__(self, key):
-        return self._assets[key]
-
-    def __setitem__(self, key, value):
-        if not self.asset_type.is_instance(value):
-            raise RMTCException(f"Invalid {value}, not of type {self.asset_type}")
-        self._tensor_cache = None
-        self._assets[key] = value
-
-    def append(self, value):
-        if not self.asset_type.is_instance(value):
-            raise RMTCException(f"Invalid {value}, not of type {self.asset_type}")
-        self._tensor_cache = None
-        self._assets.append(value)
-
-    def remove(self, value):
-        self._tensor_cache = None
-        self._assets.remove(value)
-
-    @property
-    def tensors(self):
-        # TODO : build a batch of the tensors and return
-        # this builds the tensor output in batched 'columns'
-        # image with tensor ((W,H,4),) becomes ((N,W,H,4),)
-        # Use a tensor cache to avoid expensive re-compute
-        if self._tensor_cache is not None:
-            return self._tensor_cache
-        raise NotImplementedError()
-
-    @tensors.setter
-    def tensors(self, value):
-        # TODO : assign the tensors from the incoming batches
-        # this is striped across the batches just like aggregation
-        # and overrides the number of elements
-        self._tensor_cache = None
-        raise NotImplementedError()
-
-    def structure(self):
-        # TODO : build structure as a 'batch'
-        # image ((W,H,4),) becomes ((N,W,H,4),)
-        # camera ((4,4), (3,3), (2,)) becomes ((N,4,4), (N,3,3), (N,2))
-        # note - that these structures may batch again
-        # leading to ((B,N,W,H,4),) for video
-        raise NotImplementedError()
+    def set_as_source(self):
+        super(Aggregation, self).set_as_source()
+        for dataset in self.datasets:
+            dataset.set_as_source()

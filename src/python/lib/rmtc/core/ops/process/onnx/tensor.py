@@ -12,7 +12,6 @@ from rmtc.ops.process import Packager
 
 
 class ONNXTensor(Packager):
-
     def run(
         self,
         data: list[list[tuple[Array]]],

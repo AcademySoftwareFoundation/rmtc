@@ -50,8 +50,8 @@ class USDCameraSequence(IO):
     def get_scheme(self):
         return "file"
 
-    def get_artifact_type(self):
-        return Dataset
+    def get_artifact_types(self):
+        return (Dataset,)
 
     def is_uri_supported(self, uri):
         if uri.scheme == "file":
@@ -183,15 +183,14 @@ class USDCameraSequence(IO):
 
 
 class USDCamera(IO):
-
     def create_name(self, artifact):
         return str(Path(artifact.name + ".usda"))
 
     def get_scheme(self):
         return "file"
 
-    def get_artifact_type(self):
-        return Camera
+    def get_artifact_types(self):
+        return (Camera,)
 
     def is_uri_supported(self, uri):
         """Check if URI points to a valid .exr file."""

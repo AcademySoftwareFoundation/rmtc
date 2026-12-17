@@ -2,12 +2,11 @@
 // Copyright Contributors to the RMTC Project
 
 import { useState } from 'react'
-import './App.css'
-import { Box, Stack, TextField, IconButton } from '@mui/material'
 import SearchIcon from '@mui/icons-material/Search'
-import MenuItem from '@mui/material/MenuItem'
+import { AppBar, Toolbar, Box, Container, TextField, Button, MenuItem } from '@mui/material'
 
-import DataTable from './components/DataTable.tsx'
+import rmtcLogo from './assets/rmtc_letters.svg'
+import DataTable, { toLabel } from './components/DataTable.tsx'
 import type { Resource } from './api/client.ts'
 import { RESOURCES } from './api/client.ts'
 
@@ -24,46 +23,54 @@ function App() {
   }
 
   return (
-    <>
-      <Stack spacing={2} sx={{ height: '98dvh', p: 2 }}>
-        <Stack>
-          <h1> RMTC </h1>
-        </Stack>
-        <Stack 
-          component="form" 
-          onSubmit={onSearch}
-          direction="row" 
-          spacing={1} 
-          sx={{ alignItems: 'center' }}
-        >
-          <TextField 
-            id="search" 
-            label="Search RMTC" 
-            variant="outlined" 
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            sx={{ flex: 1 }}
-          />
-          <TextField
-            select
-            label="Type"
-            value={resource}
-            onChange={(e) => setResource(e.target.value as Resource)}
-            sx={{ minWidth: 140 }}
+    <Box sx={{ height: '100dvh', display: 'flex', flexDirection: 'column' }}>
+      <AppBar
+        position="static"
+        elevation={0}
+        sx={{ bgcolor: 'background.paper', color: 'text.primary', 
+              borderBottom: 1, borderColor: 'divider' }}
+      >
+        <Container maxWidth="lg" sx={{ p: 2 }}>
+          <Toolbar 
+            component="form" 
+            onSubmit={onSearch}
+            sx={{ gap: 1 }}
           >
-            {RESOURCES.map((resource) => (
-                <MenuItem key={resource} value={resource}> {resource[0].toUpperCase() + resource.slice(1)} </MenuItem>
-            ))}
-          </TextField>
-          <IconButton type="submit" aria-label="search">
-            <SearchIcon />
-          </IconButton>
-        </Stack>
-        <Box sx={{ flex: 1, minHeight: 0 }}>
-          <DataTable name={name} resource={resource} />
-        </Box>
-      </Stack>
-    </>
+            <Box component="img" src={rmtcLogo} alt="RMTC" sx={{ height : 48 }} />
+            <TextField 
+              id="search" 
+              label="Search RMTC" 
+              variant="outlined" 
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              sx={{ flex: 1 }}
+            />
+            <TextField
+              select
+              label="Type"
+              value={resource}
+              onChange={(e) => setResource(e.target.value as Resource)}
+              sx={{ minWidth: 140 }}
+            >
+              {RESOURCES.map((resource) => (
+                  <MenuItem key={resource} value={resource}>{toLabel(resource)}</MenuItem>
+              ))}
+            </TextField>
+            <Button 
+              type="submit" 
+              variant="contained" 
+              startIcon={<SearchIcon />}
+              sx={{ height: 56, px: 3 }}
+            >
+              Search
+            </Button>
+          </Toolbar>
+        </Container>
+      </AppBar>
+      <Container maxWidth="lg" sx={{ flex: 1, minHeight: 0, py: 2 }}>
+        <DataTable name={name} resource={resource} />
+      </Container>
+    </Box>
   )
 }
 

@@ -16,6 +16,7 @@ jobs:
   tests:
     name: "Tests"
     runs-on: ubuntu-22.04
+    continue-on-error: ${{ matrix.python-version != '3.9' }} # only GUARANTEE 3.9 but test the rest
     env:
       RMTC_CONFIGS: .github/rmtc-config-ci-tests.yaml
       RMTC_MODULES: res/modules
@@ -27,8 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-          python-version:
-            - "3.9"
+          python-version: ["3.9", "3.11", "3.13"]
 
     services:
       age:
@@ -64,33 +64,25 @@ jobs:
 
       - name: Install python dependencies
         run: |
-          uv venv --python python${{ matrix.python-version }}
-          uv pip install -e ".[dev]"
-
-      - name: Install Qt binding (PySide2)
-        if: matrix.python-version == '3.9'
-        run: uv pip install PySide2==5.15.2.1
-
-      - name: Install Qt binding (PySide6)
-        if: matrix.python-version != '3.9'
-        run: uv pip install PySide6
+          uv venv --python ${{ matrix.python-version }}
+          uv pip install -e ".[dev,gui]"
 
       - name: Run core tests
         run: |
-          uv run pytest tests/core/ 
+          uv run --no-sync pytest tests/core/ 
 
       - name: Run system tests
         run: |
-          uv run pytest tests/system/
+          uv run --no-sync pytest tests/system/
 
       - name: Run track tests
         run: |
-          uv run pytest tests/track/
+          uv run --no-sync pytest tests/track/
 
       - name: Run ops tests
         run: |
-          uv run pytest tests/ops/
+          uv run --no-sync pytest tests/ops/
 
       - name: Run gui tests
         run: |
-          uv run pytest tests/gui/
+          uv run --no-sync pytest tests/gui/

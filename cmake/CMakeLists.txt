@@ -3,8 +3,10 @@
 
 cmake_minimum_required(VERSION 3.27)
 
-# Set python version explictly
-set(PYTHON_VERSION          "3.9")
+# Use 3.9 if not assigned by default
+if (NOT PYTHON_VERSION)
+    set(PYTHON_VERSION      "3.9")
+endif()
 
 # Setup overall install paths
 set(INSTALL_HOME            "${CMAKE_INSTALL_PREFIX}/${PROJECT_NAME}/${PROJECT_VERSION}")

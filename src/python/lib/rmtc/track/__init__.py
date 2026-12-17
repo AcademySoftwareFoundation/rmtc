@@ -24,23 +24,28 @@ from rmtc.track.entities import (
     Solution,
     Inference,
     Group,
+    Approval,
+    Use,
+    Context,
+    DeliveryLevel,
 )
 from rmtc.track.store import StoreMessage
-from rmtc.system import RMTCException, Broadcaster
+from rmtc.system import RMTCException, Broadcaster, ComplianceMode
 
 
 class TrackingMessage(enum.IntEnum):
 
-    CLEARED = 0
-    PULLED = 1
-    PUSHED = 2
-    SYNCED = 3
-    DELETED = 4
-    FETCHED = 5
-    CREATED = 6
-    UPDATED = 7
-    ADDED = 8
-    REMOVED = 9
+    INVALID = 0
+    CLEARED = 1
+    PULLED = 2
+    PUSHED = 3
+    SYNCED = 4
+    DELETED = 5
+    FETCHED = 6
+    CREATED = 7
+    UPDATED = 8
+    ADDED = 9
+    REMOVED = 10
 
 
 class Tracking:
@@ -58,9 +63,9 @@ class Tracking:
     def __init__(
         self,
         store,
-        credentials,
         objects,
         factory,
+        secrets,
         log,
         jurisdiction=None,
         party=None,
@@ -68,6 +73,8 @@ class Tracking:
         asset_manager=None,
         publisher=None,
         watermarkers=None,
+        compliance_settings=None,
+        classifiers=None,
         filters=None,
     ):
         # quick check for essentials required to run at all
@@ -75,34 +82,37 @@ class Tracking:
             raise RMTCException("Invalid log - can't init")
         if store is None:
             raise RMTCException("Invalid store - can't init system")
-        if len(credentials) != 2:
-            raise RMTCException("Invalid credentials - can't init")
         if objects is None:
             raise RMTCException("Invalid objects - can't init")
         if factory is None:
             raise RMTCException("Invalid factory - can't init")
+        if secrets is None:
+            raise RMTCException("Invalid secrets - can't init")
 
         # optionals - warn if missing as some functionality will be invalid
         if asset_manager is None:
-            log.warning("Invalid asset manager")
+            log.debug("Invalid asset manager")
         if publisher is None:
-            log.warning("Invalid publisher")
+            log.debug("Invalid publisher")
         if party is None:
-            log.warning("Invalid party")
+            log.debug("Invalid party")
         if tracer is None:
-            log.warning("Invalid tracer")
+            log.debug("Invalid tracer")
         if watermarkers is None:
-            log.warning("Invalid watermarkers")
+            log.debug("Invalid watermarkers")
         if filters is None:
-            log.warning("Invalid filters")
+            log.debug("Invalid filters")
+        if compliance_settings is None:
+            log.debug("Invalid compliance settings")
+        if classifiers is None:
+            log.debug("Invalid classifiers")
 
         # store
         self._asset_manager = asset_manager
         self._publisher = publisher
         self._tracer = tracer
         self._store = store
-        self._username = credentials[0]
-        self._password = credentials[1]
+        self._secrets = secrets
         self._log = log
         self._factory = factory
         self._objects = objects
@@ -110,6 +120,8 @@ class Tracking:
         self._filters = filters or []
         self._jurisdiction = jurisdiction  # where this tracking instance is invoked
         self._party = party  # which organisation invoked this tracking instance
+        self._compliance_settings = compliance_settings
+        self._classifiers = classifiers
         self._broadcaster = Broadcaster()
 
         # listen to the store and add entities to the DOM
@@ -123,9 +135,7 @@ class Tracking:
         )
 
     def is_valid(self):
-        if not self._username or len(self._username) == 0:
-            return False
-        if not self._password or len(self._password) == 0:
+        if not self.has_credentials():
             return False
         try:
             if self.open() is None:
@@ -135,18 +145,14 @@ class Tracking:
             return False
         return True
 
-    @property
-    def credentials(self):
-        return (self._username, None)
-
-    @credentials.setter
-    def credentials(self, value):
-        self._username = value[0]
-        self._password = value[1]
-
-    @property
     def has_credentials(self):
-        return self._username is not None and self._password is not None
+        username = self._secrets.get_secret("RMTC_USER")
+        password = self._secrets.get_secret("RMTC_PW")
+        if not username or len(username) == 0:
+            return False
+        if not password or len(password) == 0:
+            return False
+        return True
 
     @property
     def mode(self):
@@ -188,10 +194,9 @@ class Tracking:
 
     def open(self):
         """Open a connection to the data store."""
-        # TODO: store a auth style token here and use that to open
         connection = self._store.connect(
-            username=self._username,
-            password=self._password,
+            username=self._secrets.get_secret("RMTC_USER"),
+            password=self._secrets.get_secret("RMTC_PW"),
         )
         if connection is None:
             raise RMTCException("Unable to open connection")
@@ -279,13 +284,20 @@ class Tracking:
 
         return pushed
 
-    def _get(self, connection, entity_ids, sync=True):
+    def _get(self, connection, entity_ids, sync=True, force=False):
         """Fetch entities from the data store by IDs."""
         entities = connection.fetch(entity_ids)
+        if force:
+            # Always sync from the DB. This can overwrite local changes.
+            # Useful when something needs to rely on DB as source of truth.
+            sync = True
+            for entity in entities:
+                entity.mark_for_sync()
         if sync:
             connection.sync(entities)
         self._broadcaster(TrackingMessage.FETCHED, entities)
-        self.add_entities(entities)
+        if not force:
+            self.add_entities(entities)
         return entities
 
     def trace_report(self, report, entities):
@@ -305,12 +317,17 @@ class Tracking:
         connection.close()
         return results
 
-    def _trace_sources(self, entity, recurse=True, connection=None):
+    def _trace_sources(self, entity, recurse=True, connection=None, visited=None):
         """Get source entities for a given entity recursively."""
         if entity is None:
             raise RMTCException("Entity is none")
         if connection is None:
             raise RMTCException("Connection is none")
+        if visited is None:
+            visited = set()
+        if entity in visited:
+            raise RMTCException(f"Cycle in the graph - already visited {entity}")
+        visited.add(entity)
 
         # get list of derivatives
         entities = entity.trace_sources(connection)
@@ -322,10 +339,13 @@ class Tracking:
         sources = []
         if recurse:
             for child in entities:
+                if child in visited:
+                    continue
                 sources.append(
                     self._trace_sources(
                         entity=child,
                         connection=connection,
+                        visited=visited,
                     )
                 )
         else:
@@ -346,12 +366,17 @@ class Tracking:
         connection.close()
         return results
 
-    def _trace_derivatives(self, entity, recurse=True, connection=None):
+    def _trace_derivatives(self, entity, recurse=True, connection=None, visited=None):
         """Get derivative entities for a given entity recursively."""
         if entity is None:
             raise RMTCException("Entity is none")
         if connection is None:
             raise RMTCException("Connection is none")
+        if visited is None:
+            visited = set()
+        if entity in visited:
+            raise RMTCException(f"Cycle in the graph - already visited {entity}")
+        visited.add(entity)
 
         # get list of derivatives
         entities = entity.trace_derivatives(connection)
@@ -363,16 +388,261 @@ class Tracking:
         derivatives = []
         if recurse:
             for child in entities:
+                if child in visited:
+                    continue
                 derivatives.append(
                     self._trace_derivatives(
                         entity=child,
                         connection=connection,
+                        visited=visited,
                     )
                 )
         else:
             derivatives = [(child, []) for child in entities]
 
         return (entity, derivatives)
+
+    def trace_relations(
+        self,
+        entities,
+        relations=None,  # follow specific edges
+        categories=None,  # return specific node types
+        connection=None,
+        force=True,
+        limit=None,
+    ):
+        owns = connection is None
+        connection = connection or self.open()
+        try:
+            lineages_as_id = connection.queries.trace_relations(
+                entities, relations=relations, limit=limit
+            )
+            lineages = {}
+            for start_id, lineage_of_ids in lineages_as_id.items():
+                lineage = self._get(connection, lineage_of_ids, force=force)
+                # post query filter for categories
+                if categories:
+                    lineage = [l for l in lineage if l.category() in categories]
+                lineages[start_id] = lineage
+        finally:
+            if owns:
+                connection.close()
+        return lineages
+
+    def classify(
+        self,
+        classifier_cls,
+        weights_list=None,
+        approval=None,
+        models=None,
+        connection=None,
+    ):
+        """
+        Classifies the given set of weights using a given classification system.
+
+        An Approval can also be provided to specify the ceiling for how a model
+        can be used, which may add additional information to the classification.
+        """
+        owns = connection is None
+        connection = connection or self.open()
+
+        try:
+            classifier = next(
+                (c for c in self._classifiers if isinstance(c, classifier_cls)), None
+            )
+            if classifier is None:
+                raise RMTCException(
+                    f"Cannot classify by class '{classifier_cls}' - not registered in config"
+                )
+
+            model_to_weights = None
+            if weights_list is None:
+                id_map = connection.queries.get_weights(models, latest=True)
+                model_to_weights = {m_id: w_ids[0] for m_id, w_ids, in id_map.items()}
+                weights_list = self._get(
+                    connection, list(model_to_weights.values()), force=True
+                )
+
+            # Get by ordered license lineage by artifact list for performance
+            # weights_list = [item[0] for item in weights_approvals]
+            relations = [
+                "model",  # Model -> Weights, Checkpoint and Run
+                "dataset",  # Dataset -> Run
+                "checkpoint",  # Checkpoint -> Run (a run that resumed from one)
+                "result_weights",  # Run -> Weights
+                "result_checkpoints",  # Run -> Checkpoint
+                "ancestors",  # parent artifact -> artifact
+            ]
+            categories = ["Model", "Weights", "Checkpoint", "Dataset", "Asset"]
+            lineages = self.trace_relations(
+                weights_list,
+                relations=relations,
+                categories=categories,
+                connection=connection,
+            )
+
+            weights_by_id = {w.obj_id: w for w in weights_list}
+            weights_to_classification = {}
+            for weights_id, lineage in lineages.items():
+                weights_to_classification[weights_id] = classifier.classify(
+                    lineage,
+                    weights=weights_by_id.get(weights_id),
+                    approval=approval,
+                )
+
+            if model_to_weights is None:
+                return weights_to_classification
+
+            return {
+                model.obj_id: weights_to_classification.get(
+                    model_to_weights.get(model.obj_id)
+                )
+                for model in models
+            }
+        finally:
+            if owns:
+                connection.close()
+
+    def is_compliant(
+        self,
+        artifacts=None,
+        rights=None,
+    ):
+        """
+        Checks whether a given action on artifacts and its associated situation respects
+        both the licenses pertaining to them.
+        """
+
+        if not artifacts:
+            raise RMTCException("No artifacts provided to compliance check")
+
+        # Check the lineage using the given artifacts as start nodes
+        licenses = self._lineage_licenses(artifacts)
+        if not licenses:
+            self.log.warning(
+                f"None of the artifacts in the lineages of {artifacts} have licenses. "
+                "Compliance requires at least an 'Unknown' license."
+            )
+            return False
+
+        return self._licenses_permit(licenses, rights)
+
+    def is_approved(
+        self,
+        artifacts=None,
+        uses=None,
+        rights=None,
+        context=None,
+        infrastructure=None,
+        delivery=DeliveryLevel.FINAL,
+        jurisdiction=None,
+    ):
+        """
+        Checks whether a given action on artifacts and its associated situation is approved
+        """
+        if artifacts is None:
+            raise RMTCException("No artifacts given to check approval on")
+
+        # approvals - NOTE: only on models for now
+        if self._compliance_settings.mode == ComplianceMode.APPROVALS:
+            models = self._approval_subjects(artifacts)
+            if models is None:
+                return False
+            for model in models:
+                if not self._is_approved(
+                    model,
+                    uses=uses,
+                    context=context,
+                    infrastructure=infrastructure,
+                    delivery=delivery,
+                    rights=rights,
+                    jurisdiction=jurisdiction,
+                ):
+                    return False
+            return True
+        raise RMTCException(
+            "Cannot check for approval - compliance mode is not set to approval mode"
+        )
+
+    def _approval_subjects(self, artifacts):
+        models = {}
+        for artifact in artifacts:
+            if isinstance(artifact, (Weights, Checkpoint)):
+                model = artifact.model
+                if model is None:
+                    self.log.warning(
+                        f"{artifact.name} has no model; no approval can apply"
+                    )
+                    return None
+            elif isinstance(artifact, Model):
+                model = artifact
+            else:
+                continue  # datasets etc. are covered by their licenses
+            models[model.obj_id] = model
+        return list(models.values())
+
+    def _licenses_permit(self, licenses, rights):
+        # now = Datetime() TODO: Check within license lifetime (existing bug)
+        for lic in licenses:
+            if not lic.is_permitted(rights):
+                return False
+        return True
+
+    def _lineage_licenses(self, artifacts):
+        """Unique licenses across the lineages of the artifacts (each start included)"""
+        relations = [
+            "model",  # Model -> Weights, Checkpoint and Run
+            "dataset",  # Dataset -> Run
+            "checkpoint",  # Checkpoint -> Run (a run that resumed from one)
+            "result_weights",  # Run -> Weights
+            "result_checkpoints",  # Run -> Checkpoint
+            "ancestors",  # parent artifact -> artifact
+        ]
+        categories = ["Model", "Weights", "Checkpoint", "Dataset", "Asset"]
+        lineages = self.trace_relations(
+            artifacts,
+            relations=relations,
+            categories=categories,
+            force=True,
+        )
+        licenses = {}
+        for lineage in lineages.values():
+            for entity in lineage:
+                for lic in entity.licenses:
+                    licenses[lic.obj_id] = lic
+        return list(licenses.values())
+
+    def _is_approved(self, model, rights, **request):
+        """Any single active approval that fits the request and whose licenses permit it"""
+        for approval in self.get_approvals(artifact=model, force=True):
+            if not approval.is_active():
+                continue
+            if not all(
+                [
+                    approval.permits_uses(request["uses"]),
+                    approval.permits_context(request["context"]),
+                    approval.permits_infrastructure(request["infrastructure"]),
+                    approval.permits_delivery(request["delivery"]),
+                    approval.permits_rights(rights),
+                    approval.permits_jurisdiction(request["jurisdiction"]),
+                ]
+            ):
+                continue
+            if not self._licenses_permit(approval.licenses, rights):
+                continue
+            return True
+        return False
+
+    def get_approved_uses(self, artifact, context=None):
+        results = []
+        for approval in self.get_approvals(artifact=artifact, force=True):
+            if not approval.is_active():
+                continue
+            if context is not None:
+                if context not in approval.permitted_context:
+                    continue
+            results.extend(approval.permitted_use_cases)
+        return results
 
     def delete_all(self, store_name=None):
         """
@@ -447,9 +717,38 @@ class Tracking:
         connection.close()
         return results
 
+    def get_weights(
+        self,
+        models,
+        latest=False,
+        sync=True,
+        force=False,
+        connection=None,
+    ):
+        """
+        Get Weights (or Checkpoints if a model has no weights) per model
+        returns {model_id: [weights]} sorted newest first
+        """
+        owns = connection is None
+        connection = connection or self.open()
+        try:
+            id_map = connection.queries.get_weights(models, latest=latest)
+            ids = [w_id for w_ids in id_map.values() for w_id in w_ids]
+            by_id = {
+                w.obj_id: w for w in self._get(connection, ids, sync=sync, force=force)
+            }
+            return {
+                m_id: [by_id[w_id] for w_id in w_ids if w_id in by_id]
+                for m_id, w_ids in id_map.items()
+            }
+        finally:
+            if owns:
+                connection.close()
+
     def get_models(
         self,
         name=None,
+        model_id=None,
         model_license=None,
         sync=True,
         exact=True,
@@ -464,6 +763,7 @@ class Tracking:
         entity_ids = connection.queries.get_models(
             name=name,
             model_license=model_license,
+            model_id=model_id,
             exact=exact,
             version=version,
             instantiated_after=instantiated_after,
@@ -477,10 +777,38 @@ class Tracking:
         connection.close()
         return results
 
+    def get_rights(
+        self,
+        name=None,
+        exact=True,
+        version=None,
+        instantiated_after=None,
+        instantiated_before=None,
+        latest=False,
+        limit=None,
+        sync=True,
+        force=False,
+    ):
+        connection = self.open()
+        right_ids = connection.queries.get_rights(
+            name=name,
+            exact=exact,
+            version=version,
+            instantiated_after=instantiated_after,
+            instantiated_before=instantiated_before,
+            latest=latest,
+            limit=limit,
+        )
+        rights = self._get(connection, right_ids, sync=sync, force=force)
+        connection.close()
+        return rights
+
     def get_licenses(
         self,
         name=None,
+        artifact=None,
         sync=True,
+        force=False,
         exact=True,
         version=None,
         instantiated_after=None,
@@ -492,6 +820,7 @@ class Tracking:
         connection = self.open()
         entity_ids = connection.queries.get_licenses(
             name=name,
+            artifact=artifact,
             exact=exact,
             version=version,
             instantiated_after=instantiated_after,
@@ -499,7 +828,81 @@ class Tracking:
             latest=latest,
             limit=limit,
         )
-        results = self._get(connection, entity_ids, sync)
+        results = self._get(connection, entity_ids, sync=sync, force=force)
+        connection.close()
+        return results
+
+    def get_approvals(
+        self,
+        name=None,
+        artifact=None,
+        context=None,
+        permitted_uses=None,
+        excluded_uses=None,
+        status=None,
+        exact=True,
+        version=None,
+        instantiated_after=None,
+        instantiated_before=None,
+        latest=False,
+        limit=None,
+        sync=True,
+        force=False,
+    ):
+        connection = self.open()
+        approval_ids = connection.queries.get_approvals(  # TODO: Params
+            name=name,
+            artifact=artifact,
+            context=context,
+            permitted_uses=permitted_uses,
+            excluded_uses=excluded_uses,
+            status=status,
+            exact=exact,
+            version=version,
+            instantiated_after=instantiated_after,
+            instantiated_before=instantiated_before,
+            latest=latest,
+            limit=limit,
+        )
+        approvals = self._get(connection, approval_ids, sync=sync, force=force)
+        connection.close()
+        return approvals
+
+    def get_uses(
+        self,
+        name=None,
+        sync=True,
+        force=False,
+        exact=True,
+        limit=None,
+    ):
+        """Get uses based on specified criteria."""
+        connection = self.open()
+        entity_ids = connection.queries.get_uses(
+            name=name,
+            exact=exact,
+            limit=limit,
+        )
+        results = self._get(connection, entity_ids, sync=sync, force=force)
+        connection.close()
+        return results
+
+    def get_contexts(
+        self,
+        string=None,
+        exact=True,
+        sync=True,
+        force=False,
+        limit=None,
+    ):
+        """Get contexts based on specified criteria."""
+        connection = self.open()
+        entity_ids = connection.queries.get_contexts(
+            string=string,
+            exact=exact,
+            limit=limit,
+        )
+        results = self._get(connection, entity_ids, sync=sync, force=force)
         connection.close()
         return results
 
@@ -655,6 +1058,26 @@ class Tracking:
             return results[0]
         return None
 
+    def get_artifact(
+        self,
+        uri,
+        sync=True,
+        categories=None,
+        limit=None,
+    ):
+        """
+        Get a single entity based on specified criteria.
+        """
+        results = self.get_artifacts(
+            uris=[uri],
+            sync=sync,
+            categories=categories,
+            limit=limit,
+        )
+        if len(results) > 0:
+            return results[0]
+        return None
+
     def get_entities(
         self,
         name=None,
@@ -679,6 +1102,31 @@ class Tracking:
             instantiated_before=instantiated_before,
             latest=latest,
             limit=limit,
+        )
+        results = self._get(connection, entity_ids, sync)
+        connection.close()
+        return results
+
+    def get_artifacts(
+        self,
+        uris,
+        categories=None,
+        limit=None,
+        sync=True,
+    ):
+        categories = categories or [
+            "Asset",
+            "Dataset",
+            "Model",
+            "Checkpoint",
+            "Weights",
+            "Resource",
+        ]
+        connection = self.open()
+        entity_ids = connection.queries.get_artifacts(
+            uris=uris,
+            limit=limit,
+            categories=categories,
         )
         results = self._get(connection, entity_ids, sync)
         connection.close()
@@ -854,9 +1302,11 @@ class Tracking:
         if not self._factory.is_registered_type_class(object_type):
             raise RMTCException(f"Subclass {object_type} is not registered")
         if solution is not None:
-            inference = solution.create_inference(object_type, **kwargs)
+            inference = solution.create_inference(
+                object_type, session=session, **kwargs
+            )
         else:
-            inference = object_type(**kwargs)
+            inference = object_type(session=session, **kwargs)
         self.add_entities([inference])
         return inference
 
@@ -915,6 +1365,39 @@ class Tracking:
         jurisdiction = Jurisdiction(name=name)
         self.add_entities([jurisdiction])
         return jurisdiction
+
+    def create_approval(self, name, **kwargs):
+        """Create approval - must be unique"""
+        entities = self.get_entities(
+            categories=["Approval"], name=name, exact=True, sync=False
+        )
+        if entities:
+            raise RMTCException(f"Approval {name} exists")
+        approval = Approval(name=name, **kwargs)
+        self.add_entities([approval])
+        return approval
+
+    def create_use(self, name, **kwargs):
+        """Create use - must be unique"""
+        entities = self.get_entities(
+            categories=["Use"], name=name, exact=True, sync=False
+        )
+        if entities:
+            raise RMTCException(f"Use {name} exists")
+        use = Use(name=name, **kwargs)
+        self.add_entities([use])
+        return use
+
+    def create_context(self, name, **kwargs):
+        """Create context - must be unique"""
+        entities = self.get_entities(
+            categories=["Context"], name=name, exact=True, sync=False
+        )
+        if entities:
+            raise RMTCException(f"Context {name} exists")
+        context = Context(name=name, **kwargs)
+        self.add_entities([context])
+        return context
 
     def create_session(self, object_type=None, **kwargs):
         if object_type is None:

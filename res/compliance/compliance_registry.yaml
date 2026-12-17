@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Contributors to the RMTC Project
+
+# RMTC system Rights naming conventions
+
+# Config metadata
+_type:                compliance
+_version:             1.0.0
+_name:                compliance_registry
+
+Right:
+  modification:         Modification
+  commercial:           Commercial
+  distribution:         Distribution
+  derivatives:          Create Derivatives
+  training:             Training
+  testing:              Testing
+  production:           Production
+  unknown:              Unknown
+
+# Use
+
+License:
+  unknown:              Unknown
+  no_license:           No License
+  uncleared_web:        Uncleared Web
+  no_data:              No Data

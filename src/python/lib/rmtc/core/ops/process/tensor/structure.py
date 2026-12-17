@@ -34,7 +34,6 @@ class Batch(Process):
 
 
 class ConvertDataType(Process):
-
     def __init__(
         self,
         to_data_type=None,
@@ -78,7 +77,6 @@ class Contiguous(Process):
 
 
 class Transpose(Process):
-
     def __init__(
         self,
         axes=None,

@@ -20,6 +20,30 @@ Permission:
     description:  Tracked Permission
     class_path:   rmtc.track.entities.Permission
 
+Approval:
+  Approval:
+    version:      1.0.0
+    description:  Tracked Approval
+    class_path:   rmtc.track.entities.Approval
+
+Tool:
+  Tool:
+    version:      1.0.0
+    description:  Tracked Tool
+    class_path:   rmtc.track.entities.Tool
+
+Use:
+  Use:
+    version:      1.0.0
+    description:  Tracked Use
+    class_path:   rmtc.track.entities.Use
+
+Context:
+  Context:
+    version:      1.0.0
+    description:  Tracked Context
+    class_path:   rmtc.track.entities.Context
+
 Dataset:
   TrackedDataset:
     version:      1.0.0
@@ -54,6 +78,12 @@ Solution:
     version:      1.0.0
     description:  Tracked Solution
     class_path:   rmtc.track.entities.Solution
+
+Parameters:
+  TrackedParameters:
+    version:      1.0.0
+    description:  Basic property values
+    class_path:   rmtc.track.entities.Parameters
 
 Inference:
   TrackedInference:

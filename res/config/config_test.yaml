@@ -21,7 +21,7 @@ rmtc_store:
 
 rmtc_tracker:
   type_name:    rmtc_core.Tracker.TensorBoard-1.0.0
-  uri:          file://localhost/proj/mcl/assets/rmtc/GEN/tracker/demo
+  uri:          file://localhost/rmtc/tracker
 
 rmtc_log:
   type_name:    rmtc_sys.Logger.Logger-1.0.0

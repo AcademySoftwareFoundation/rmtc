@@ -376,7 +376,7 @@ track:
 
 
     # The lifecycle states a License can be in
-    LicenseStatus:
+    ProvisionStatus:
         INVALID: 0
         ACTIVE: 1
         REVOKED: 2
@@ -420,7 +420,7 @@ track:
             uri:
                 type: system.URI
             status:
-                type: LicenseStatus
+                type: ProvisionStatus
             notes:
                 type: array
                 items: string

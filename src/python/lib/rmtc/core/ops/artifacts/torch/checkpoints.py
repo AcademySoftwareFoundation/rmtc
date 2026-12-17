@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Contributors to the RMTC Project
 
-from rmtc.system import URI, Device
+from rmtc.system import Device
 from rmtc.ops.artifacts import Checkpoint
 
 
@@ -22,7 +22,7 @@ class TorchCheckpoint(Checkpoint):
         self,
         name=None,
         version=None,
-        uri=URI(),
+        uri=None,
         context=None,
         model=None,
         licenses=None,

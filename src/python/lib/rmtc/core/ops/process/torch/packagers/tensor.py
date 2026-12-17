@@ -15,7 +15,6 @@ from rmtc.system import Device, DataType, RMTCException
 
 
 class SingleTorchTensor(Packager):
-
     def __init__(
         self,
         contiguous=True,
@@ -57,7 +56,6 @@ class SingleTorchTensor(Packager):
 
 
 class BatchedTorchTensor(Packager):
-
     def __init__(
         self,
         contiguous=True,

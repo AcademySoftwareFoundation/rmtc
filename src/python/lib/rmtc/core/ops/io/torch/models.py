@@ -59,8 +59,8 @@ class TorchPackage(IO):
     def get_scheme(self):
         return "file"
 
-    def get_artifact_type(self):
-        return Model
+    def get_artifact_types(self):
+        return (Model,)
 
     def is_uri_supported(self, uri):
         """Check if URI points to a valid .pt file."""
@@ -204,8 +204,8 @@ class TorchScript(IO):
     def get_scheme(self):
         return "file"
 
-    def get_artifact_type(self):
-        return Model
+    def get_artifact_types(self):
+        return (Model,)
 
     def is_uri_supported(self, uri):
         """Check if URI points to a valid .pt file."""

@@ -29,8 +29,8 @@ class TorchWeightsFile(IO):
     def get_scheme(self):
         return "file"
 
-    def get_artifact_type(self):
-        return Weights
+    def get_artifact_types(self):
+        return (Weights,)
 
     def is_uri_supported(self, uri):
         """Check if URI points to a valid .pt file."""

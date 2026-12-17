@@ -55,7 +55,7 @@ def get_inferred_mnist_data(directory_path):
     for file_path in json_files:
         # The last digit in the file name is the label
         label = int(file_path.split("_")[-1].split(".")[0])
-        with open(file_path, "r", encoding="utf-8") as f:
+        with open(file_path, "r", newline="", encoding="utf-8") as f:
             data = json.load(f)
             values = [0] * len(data.items())
             for key, value in data.items():

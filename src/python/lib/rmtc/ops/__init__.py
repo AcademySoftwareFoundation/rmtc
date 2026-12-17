@@ -43,18 +43,18 @@ class Operations:
         # quick check on critical subsystems
         if log is None:
             raise rmtc.system.RMTCException("Invalid log - can't init")
-        if tracking is None:
-            raise rmtc.system.RMTCException("Invalid tracking system - can't init")
-        if asset_manager is None:
-            raise rmtc.system.RMTCException("Invalid asset manager - can't init")
 
         # warn if optional submodules are missing
+        if tracking is None:
+            log.debug("Invalid tracking system")
+        if asset_manager is None:
+            log.debug("Invalid asset manager")
         if env_manager is None:
-            log.warning("Invalid env manager")
+            log.debug("Invalid env manager")
         if tracker is None:
-            log.warning("Invalid tracker")
+            log.debug("Invalid tracker")
         if pipelines is None:
-            log.warning("Invalid pipelines")
+            log.debug("Invalid pipelines")
 
         self._tracking = tracking
         self._asset_manager = asset_manager
@@ -163,7 +163,7 @@ class Operations:
             if run is None:
                 raise RMTCException(f"No runs found in solution {solution}")
             model = run.model
-            if weights is None:
+            if weights:
                 weights = run.result_weights
         if model is None:
             raise RMTCException("No model defined")

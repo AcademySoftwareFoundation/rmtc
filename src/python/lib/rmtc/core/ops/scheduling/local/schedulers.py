@@ -29,12 +29,18 @@ class WorkerJob(Job):
         job_id=None,
         job_range=None,
         rmtc_system=None,
+        timeout=None,
+        back_off=None,
+        retries=None,
     ):
         super(WorkerJob, self).__init__(
             task=task,
             rmtc_system=rmtc_system,
             job_id=job_id,
             job_range=job_range,
+            timeout=timeout,
+            back_off=back_off,
+            retries=retries,
         )
         self._process = None
         self._results_file = None
@@ -234,12 +240,18 @@ class LocalJob(Job):
         rmtc_system,
         job_id=None,
         job_range=None,
+        timeout=None,
+        back_off=None,
+        retries=None,
     ):
         super(LocalJob, self).__init__(
             task=task,
             rmtc_system=rmtc_system,
             job_id=job_id,
             job_range=job_range,
+            timeout=timeout,
+            back_off=back_off,
+            retries=retries,
         )
         self._results = None
 

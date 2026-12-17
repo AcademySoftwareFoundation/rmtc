@@ -63,10 +63,13 @@ Asset:
   Image:
     version:      1.0.0
     class_path:   rmtc.ops.assets.Image
+  Video:
+    version:      1.0.0
+    class_path:   rmtc.ops.assets.Video
   Value:
     version:      1.0.0
     description:  Float Value
-    class_path:   rmtc.ops.assets.Value    
+    class_path:   rmtc.ops.assets.Value
   Values:
     version:      1.0.0
     description:  Float Values Array
@@ -74,11 +77,15 @@ Asset:
   Label:
     version:      1.0.0
     description:  String Label
-    class_path:   rmtc.ops.assets.Label        
+    class_path:   rmtc.ops.assets.Label
   Labels:
     version:      1.0.0
     description:  String Array
-    class_path:   rmtc.ops.assets.Labels    
+    class_path:   rmtc.ops.assets.Labels
+  Text:
+    version:      1.0.0
+    description:  Text blob
+    class_path:   rmtc.ops.assets.Text
   Mesh:
     version:      1.0.0
     class_path:   rmtc.ops.assets.Mesh
@@ -91,6 +98,9 @@ Asset:
   Pose:
     version:      1.0.0
     class_path:   rmtc.ops.assets.Pose
+  Animation:
+    version:      1.0.0
+    class_path:   rmtc.ops.assets.Animation
 
 IO:
   AggregationIO:

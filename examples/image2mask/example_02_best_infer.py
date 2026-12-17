@@ -8,7 +8,7 @@ from rmtc import System
 from rmtc.system import Config
 from rmtc.ops import artifacts
 from rmtc.ops import assets
-from rmtc.core.ops.infer.simple import inferers 
+from rmtc.core.ops.infer.local import inferers 
 from rmtc.core.ops.scheduling.local import schedulers
 
 import rmtc.core.ops.io.oiio.image as image_io

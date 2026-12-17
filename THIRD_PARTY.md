@@ -25,3 +25,13 @@ This project uses the following third-party libraries:
 | PySide | 5.15.2 | LGPL-3.0 | https://github.com/pyside |
 | Qt | 5.15.2 | LGPL-3.0 | https://www.qt.io/development/qt-framework/qt-licensing |
 | Nuke | 13.1 | Commercial | https://www.foundry.com/products/nuke-family/nuke |
+| React | 19.3.1 | MIT | https://react.dev |
+| Material UI | 9.5.0 | MIT | https://github.com/mui/material-ui |
+| MUI X Data Grid | 9.16.0 | MIT | https://github.com/mui/mui-x |
+| Emotion | 11.14.0 | MIT | https://emotion.sh |
+| TanStack Query | 5.105.0 | MIT | https://tanstack.com/query |
+| Axios | 1.21.0 | MIT | https://axios-http.com |
+| IBM Plex Sans | 5.3.0 | OFL-1.1 | src/web/browser/public/licenses/OFL-IBM-Plex.txt |
+| IBM Plex Mono | 5.3.0 | OFL-1.1 | src/web/browser/public/licenses/OFL-IBM-Plex.txt |
+| Blake 3 | 1.0.8 | Apache-2.0 | https://github.com/oconnor663/blake3-py |
+| Da-M-I-C-Us Icons | - | CC-BY-4.0 | src/web/browser/public/licenses/CC-BY-4.0-Damicus.txt |

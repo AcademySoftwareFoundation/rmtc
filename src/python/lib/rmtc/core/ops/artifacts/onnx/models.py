@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Contributors to the RMTC Project
 
-from rmtc.system import URI, RMTCException, Device
+from rmtc.system import RMTCException, Device
 from rmtc.ops.artifacts import Model
 
 
@@ -14,7 +14,7 @@ class ONNXModel(Model):
         self,
         name=None,
         context=None,
-        uri=URI(),
+        uri=None,
         io=None,
         licenses=None,
         input_names=None,

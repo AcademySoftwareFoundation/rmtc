@@ -58,31 +58,31 @@ Packager:
   Batch:
     version:      1.0.0
     description:  Batch Tensors
-    class_path:   rmtc.core.ops.process.packagers.tensor.Batch    
+    class_path:   rmtc.core.ops.process.packagers.tensor.Batch
   Unbatch:
     version:      1.0.0
     description:  Unbatch Tensors
-    class_path:   rmtc.core.ops.process.packagers.tensor.Unbatch        
+    class_path:   rmtc.core.ops.process.packagers.tensor.Unbatch
   Split:
     version:      1.0.0
     description:  Split Tensors
-    class_path:   rmtc.core.ops.process.packagers.tensor.Split        
+    class_path:   rmtc.core.ops.process.packagers.tensor.Split
   Cat:
     version:      1.0.0
     description:  Cat Tensors
-    class_path:   rmtc.core.ops.process.packagers.tensor.Cat    
+    class_path:   rmtc.core.ops.process.packagers.tensor.Cat
   Append:
     version:      1.0.0
     description:  Append Tensors
-    class_path:   rmtc.core.ops.process.packagers.tensor.Append    
+    class_path:   rmtc.core.ops.process.packagers.tensor.Append
   Pop:
     version:      1.0.0
     description:  Pop Tensors
-    class_path:   rmtc.core.ops.process.packagers.tensor.Pop    
+    class_path:   rmtc.core.ops.process.packagers.tensor.Pop
   BatchedTorchTensor:
     version:      1.0.0
     description:  Batched Single Torch Tensor
-    class_path:   rmtc.core.ops.process.torch.packagers.tensor.BatchedTorchTensor    
+    class_path:   rmtc.core.ops.process.torch.packagers.tensor.BatchedTorchTensor
   TorchTensor:
     version:      1.0.0
     description:  Single Torch Tensor
@@ -212,7 +212,7 @@ Process:
     class_path:   rmtc.core.ops.process.image.conversions.ONNXFormat
 
   # Camera
-  ConvertAperture:        
+  ConvertAperture:
     description:  Convert an aperture units - usualy to mm
     version:      1.0.0
     class_path:   rmtc.core.ops.process.camera.intrinsics.ConvertAperture
@@ -230,15 +230,19 @@ Inferer:
   DatasetInferer:
     description:  Dataset Inferencing
     version:      1.0.0
-    class_path:   rmtc.core.ops.infer.simple.inferers.DatasetInferer
+    class_path:   rmtc.core.ops.infer.local.inferers.DatasetInferer
   BatchedInferer:
     description:  Infer & write in batches
     version:      1.0.0
-    class_path:   rmtc.core.ops.infer.simple.inferers.BatchedInferer
+    class_path:   rmtc.core.ops.infer.local.inferers.BatchedInferer
+  RemoteInferer:
+    description:  Basic inferer that defers to remote models to execute
+    version:      1.0.0
+    class_path:   rmtc.core.ops.infer.remote.inferers.RemoteInferer
 
 IO:
 
-  # Assets
+  # Images
   EXR:
     description:  EXR File IO
     version:      1.0.0
@@ -251,18 +255,44 @@ IO:
     description:  PNG File IO
     version:      1.0.0
     class_path:   rmtc.core.ops.io.oiio.image.PNG
+
+  # Tensors
   TensorJSONFile:
     description:  JSON Tensors File IO
     version:      1.0.0
-    class_path:   rmtc.core.ops.io.filesystem.json.TensorJSONFile    
+    class_path:   rmtc.core.ops.io.text.tensors.TensorJSONFile
+
+  # TEet
+  TextFile:
+    version:      1.0.0
+    description:  Store text assets in a plain text file
+    class_path:   rmtc.core.ops.io.text.text.TextFile
+
+  # Values
   ValuesJSONFile:
     description:  JSON Values File IO
     version:      1.0.0
-    class_path:   rmtc.core.ops.io.filesystem.json.ValuesJSONFile
+    class_path:   rmtc.core.ops.io.text.values.ValuesJSONFile
   AssetValuesJSONFile:
     version:      1.0.0
     description:  JSON Asset to Values File IO
-    class_path:   rmtc.core.ops.io.filesystem.json.AssetValuesJSONFile
+    class_path:   rmtc.core.ops.io.text.values.AssetValuesJSONFile
+
+  # Datasets    
+  DatasetJSONFile:
+    version:      1.0.0
+    description:  Store assets without IO in JSON, or reference as URI
+    class_path:   rmtc.core.ops.io.text.datasets.DatasetJSONFile
+  DatasetCSVFile:
+    version:      1.0.0
+    description:  Store assets without IO in CSV, or reference as URI
+    class_path:   rmtc.core.ops.io.text.datasets.DatasetCSVFile
+
+  # Video
+  H264:
+    description:  H264 Video IO
+    version:      1.0.0
+    class_path:   rmtc.core.ops.io.ffmpeg.video.H264
 
   # USD
   USDCamera:
@@ -333,6 +363,12 @@ Filter:
     version:      1.0.0
     class_path:   rmtc.core.track.filters.license.ComplianceFilter
     
+# Classifiers
+Classifier:
+  Damicus:
+    version:      1.0.0
+    class_path:   rmtc.core.track.classifiers.damicus.DamicusClassifier
+
 # Storage
 Store:
   Neo4j:
@@ -343,10 +379,6 @@ Store:
     version:      1.0.0
     description:  Apache AGE Database
     class_path:   rmtc.core.track.store.cypher.age.AGEDatabase
-  JSON:
-    version:      1.0.0
-    description:  JSON file
-    class_path:   rmtc.core.track.store.filesystem.json.JSONFile
 
 # Tracking
 Tracker:
@@ -395,6 +427,7 @@ Publisher:
     description:  Filesystem disk asset publisher
     class_path:   rmtc.core.track.publishing.publishers.filesystem.DiskPublisher
 
+# Scehdulers
 Scheduler:
   LocalScheduler:
     version:      1.0.0
@@ -404,3 +437,10 @@ Scheduler:
     version:      1.0.0
     description:  Sub process scheduler
     class_path:   rmtc.core.ops.scheduling.local.schedulers.WorkerScheduler
+
+# Secrets management
+Secrets:
+  EnvironmentSecrets:
+    version:      1.0.0
+    description:  Environment based secrets Storage
+    class_path:   rmtc.core.system.secrets.environment.EnvironmentSecrets

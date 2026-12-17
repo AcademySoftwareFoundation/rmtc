@@ -10,6 +10,7 @@ pytest.importorskip("NodeGraphQt")
 
 from rmtc.track.entities import License, Resource, Run, Model
 from rmtc.gui.ingestion.widgets import EntityNode
+from rmtc.gui.provenance.widgets import Entity as ProvenanceNode
 
 
 class _StubPort:
@@ -115,3 +116,31 @@ class TestIngestionDisconnect(unittest.TestCase):
         EntityNode.on_input_connected(downstream, in_port, out_port)
 
         self.assertEqual(len(resource.licenses), 0)
+
+
+class TestProvenanceEntityListeners(unittest.TestCase):
+    """Reassigning a provenance node's entity must detach it from the old entity"""
+
+    def test_old_entity_stops_updating_node_after_reassign(self):
+        calls = []
+
+        class _Node:
+            _entity = None
+
+            def update_node(self, obj=None):
+                calls.append("update_node")
+
+            def update_name(self, prop):
+                calls.append("update_name")
+
+        node = _Node()
+        old_entity = License(name="Old")
+        new_entity = License(name="New")
+
+        ProvenanceNode.entity.fset(node, old_entity)
+        ProvenanceNode.entity.fset(node, new_entity)
+        calls.clear()
+
+        old_entity.name = "Renamed"
+
+        self.assertEqual(calls, [])

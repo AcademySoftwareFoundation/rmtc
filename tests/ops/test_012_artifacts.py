@@ -1,17 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Contributors to the RMTC Project
 
+import tempfile
 from itertools import chain
+from pathlib import Path
 from unittest.mock import Mock
 
-from rmtc.ops import artifacts
+import rmtc.core.ops.io.filesystem.folders as folder_io
+import rmtc.core.ops.io.text.text as text_io
+from rmtc.ops import artifacts, assets
+from rmtc.system import FileURI
 from rmtc.ops.pipeline import AssetManager
 from rmtc.track.entities import (
     Asset,
     Right,
     License,
     Resource,
-    LicenseStatus,
+    ProvisionStatus,
     Run,
     Solution,
 )
@@ -186,7 +191,7 @@ class TestEntities(AbstractRMTCTest):
 
         # revoke license and no longer is_compliant
         license1.revoke()
-        self.assertTrue(license1.status != LicenseStatus.ACTIVE)
+        self.assertTrue(license1.status != ProvisionStatus.ACTIVE)
         self.assertFalse(solution.is_compliant([resource1]))        
 
     def test_dataset_columns(self):
@@ -237,6 +242,31 @@ class TestEntities(AbstractRMTCTest):
         )
         self.assertEqual(dataset.rows(), count * 3)
         self.assertEqual(dataset.cols(), 1)
+
+    def test_aggregation_hash_tracks_member_folder_contents(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folders = []
+            for name in ("a", "b"):
+                folder = Path(tmp) / name
+                folder.mkdir()
+                (folder / "0.txt").write_text(f"{name} zero")
+                (folder / "1.txt").write_text(f"{name} one")
+                folders.append(artifacts.Dataset(
+                    uri=FileURI(folder),
+                    io=folder_io.FolderIO(
+                        asset_type=assets.Text,
+                        asset_io=text_io.TextFile(),
+                    ),
+                    columns=[name],
+                ))
+            aggregation = artifacts.Aggregation(datasets=folders, order=Order.COLUMN)
+
+            first = aggregation.io.hash_uri(aggregation.uri, aggregation)
+            self.assertEqual(len(first), 64)
+            self.assertEqual(first, aggregation.io.hash_uri(aggregation.uri, aggregation))
+
+            (Path(tmp) / "b" / "1.txt").write_text("b changed")
+            self.assertNotEqual(first, aggregation.io.hash_uri(aggregation.uri, aggregation))
 
     def test_dataset_iteration(self):
         count = 10        
@@ -435,7 +465,7 @@ class TestModelResultNaming(AbstractRMTCTest):
     def test_create_weights_does_not_set_run_result(self):
         # linking the run's result is the caller's job
         self.model.create_weights(run=self.run)
-        self.assertIsNone(self.run.result_weights)
+        self.assertEqual(self.run.result_weights, [])
 
     def test_create_weights_uses_installed_namer(self):
         Object.set_namer(lambda obj: "site_" + self.manager.default_name(obj))

@@ -8,10 +8,19 @@ entity types that we expect to store and their properties.
 
 
 import enum
+from pathlib import Path
 
 from abc import ABC, abstractmethod
 from rmtc.system.containers import PaddedTableIterator, RowMajorIterator
-from rmtc.system import Datetime, URI, Package, Type, Version, RMTCException
+from rmtc.system import (
+    Datetime,
+    URI,
+    Package,
+    Type,
+    Version,
+    RMTCException,
+    Infrastructure,
+)
 from rmtc.system.objects import IN, OUT
 from rmtc.track.store import Entity
 
@@ -64,22 +73,24 @@ class Session(Entity):
     def __init__(
         self,
         name=None,
-        inferences=None,
-        packages=None,
+        artifacts=None,
         uri=None,
         identifier=None,
         timestamp=None,
     ):
         super(Session, self).__init__(name=name)
+
+        # Bundled artifacts that the session is interested in
         self.add_property(
-            "inferences", [Inference], inferences, member=False, direction=OUT
+            "artifacts", [Artifact], artifacts, member=False, direction=OUT
         )
-        self.add_property(
-            "packages", Environment, packages, member=False, direction=OUT
-        )
+
+        # The session URI
         self.add_property("uri", URI, uri, direction=OUT)
-        self.add_property("identifier", str, identifier)
-        self.add_property("timestamp", Datetime, timestamp)
+
+        # Some form of unique identifier and timestamp for this session
+        self.add_property("identifier", str, identifier, direction=IN)
+        self.add_property("timestamp", Datetime, timestamp, direction=IN)
 
     @classmethod
     def category(cls):
@@ -96,8 +107,10 @@ class Jurisdiction(Entity):
     def __init__(
         self,
         name=None,
+        regions=None,
     ):
         super(Jurisdiction, self).__init__(name=name)
+        self.add_property("regions", [Jurisdiction], regions, direction=OUT)
 
     @classmethod
     def category(cls):
@@ -112,8 +125,9 @@ class Party(Entity):
     def __init__(
         self,
         name=None,
+        aliases=None,
     ):
-        super(Party, self).__init__(name=name)
+        super(Party, self).__init__(name=name, aliases=aliases)
 
     @classmethod
     def category(cls):
@@ -139,10 +153,10 @@ class Tag(Entity):
 
 
 class Right(Entity):
-
     def __init__(
         self,
         name=None,
+        role=None,
     ):
         super(Right, self).__init__(name=name)
 
@@ -152,7 +166,6 @@ class Right(Entity):
 
 
 class Filter(Entity):
-
     def __init__(
         self,
         name=None,
@@ -190,7 +203,6 @@ class Solution(Entity):
         self,
         name=None,
         version=None,
-        context=None,
         uri=None,
         input_names=None,
         input_types=None,
@@ -204,7 +216,7 @@ class Solution(Entity):
         last_audit=None,
     ):
         """Initialize the Solution with metadata and type specifications."""
-        super(Solution, self).__init__(name=name, context=context, externals=externals)
+        super(Solution, self).__init__(name=name, externals=externals)
 
         # Filters to check if artifacts can be used in this solution
         self.add_property(
@@ -230,11 +242,11 @@ class Solution(Entity):
             direction=IN,
             member=False,
         )
-
         self.add_property(
             "version",
             Version,
             version,
+            direction=IN,
         )
 
         # Location to store artifacts
@@ -242,6 +254,7 @@ class Solution(Entity):
             "uri",
             URI,
             uri,
+            direction=IN,
         )
 
         # Brief description
@@ -249,6 +262,7 @@ class Solution(Entity):
             "description",
             str,
             description,
+            direction=IN,
         )
 
         # Model and data signature
@@ -256,23 +270,27 @@ class Solution(Entity):
             "input_names",
             [str],
             input_names,
+            direction=IN,
         )
         self.add_property(
             "input_types",
             [Type],
             input_types,
             default=[Type(type_class=Asset)],
+            direction=IN,
         )
         self.add_property(
             "output_names",
             [str],
             output_names,
+            direction=IN,
         )
         self.add_property(
             "output_types",
             [Type],
             output_types,
             default=[Type(type_class=Asset)],
+            direction=IN,
         )
 
         # Has this solution been audited for compliance
@@ -327,7 +345,6 @@ class Run(Entity):
     def __init__(
         self,
         name=None,
-        context=None,
         model=None,
         dataset=None,
         validation=None,
@@ -341,10 +358,16 @@ class Run(Entity):
         metric=1.0,
         epochs=0,
         uri=None,
+        author=None,
         version=None,
+        infrastructure=None,
     ):
         """Initialize the Run with training components and configuration."""
-        super(Run, self).__init__(name=name, context=context, externals=externals)
+        super(Run, self).__init__(
+            name=name,
+            externals=externals,
+            author=author,
+        )
 
         # references
         self.add_property("model", Model, model, member=False, direction=IN)
@@ -359,12 +382,19 @@ class Run(Entity):
             direction=IN,
         )
         self.add_property("solution", Solution, solution, member=False, direction=IN)
-        self.add_property("version", Version, version)
-        self.add_property("uri", URI, uri)  # where are things saved to
+        self.add_property("version", Version, version, direction=IN)
+        self.add_property("uri", URI, uri, direction=IN)  # where are things saved to
+        self.add_property(
+            "infrastructure",
+            Infrastructure,
+            infrastructure,
+            default=Infrastructure.UNKNOWN,
+            direction=IN,
+        )
 
         # members
-        self.add_property("metric", float, metric)
-        self.add_property("epochs", int, epochs)  # how many ran epochs
+        self.add_property("metric", float, metric, direction=OUT)
+        self.add_property("epochs", int, epochs, direction=OUT)  # how many ran epochs
         self.add_property(
             "result_checkpoints",
             [Checkpoint],
@@ -373,7 +403,7 @@ class Run(Entity):
             direction=OUT,
         )
         self.add_property(
-            "result_weights", Weights, result_weights, member=True, direction=OUT
+            "result_weights", [Weights], result_weights, member=True, direction=OUT
         )
         self.add_property(
             "result_model", Model, result_model, member=True, direction=OUT
@@ -388,8 +418,8 @@ class Run(Entity):
         weights.metric = self.metric
         if kwargs.get("name") is None:
             weights.name = weights.default_name()
-        self.result_weights = weights
-        return weights
+        self.result_weights.append(weights)
+        return self.result_weights
 
     def create_checkpoint(self, object_type=None, **kwargs):
         """Construct a checkpoint, add it to the run and return"""
@@ -410,11 +440,12 @@ class Run(Entity):
         return "Run"
 
 
-class LicenseStatus(enum.IntEnum):
+class ProvisionStatus(enum.IntEnum):
 
     INVALID = 0
-    ACTIVE = 1
-    REVOKED = 2
+    REVIEW = 1
+    ACTIVE = 2
+    REVOKED = 3
 
     def __repr__(self):
         return self.name.upper()
@@ -446,9 +477,12 @@ class License(Entity):
         grants=None,
         excludes=None,
         requires=None,
-        status=LicenseStatus.ACTIVE,
+        permitted_uses=None,
+        excluded_uses=None,
+        status=ProvisionStatus.ACTIVE,
         explicit=None,
         notes=None,
+        spdx=None,
     ):
         """Initialize the License with terms and validity periods."""
         super(License, self).__init__(name=name, externals=externals)
@@ -475,15 +509,30 @@ class License(Entity):
             member=False,
             direction=IN,
         )
+        self.add_property(
+            "excluded_uses",
+            [Use],
+            excluded_uses,
+            member=False,
+            direction=IN,
+        )
+        self.add_property(
+            "permitted_uses",
+            [Use],
+            permitted_uses,
+            member=False,
+            direction=IN,
+        )
 
         # members
+        self.add_property("spdx", str, spdx)
         self.add_property("version", Version, version)
         self.add_property("date", Datetime, date)
         self.add_property("start", Datetime, start)
         self.add_property("finish", Datetime, finish)
         self.add_property("revoked", Datetime, None)
         self.add_property("uri", URI, uri)
-        self.add_property("status", LicenseStatus, status)
+        self.add_property("status", ProvisionStatus, status)
         self.add_property("notes", [str], notes)
         self.add_property("explicit", bool, explicit)
         self.add_property("parties", [Party], parties, member=False, direction=IN)
@@ -491,10 +540,6 @@ class License(Entity):
             "jurisdictions", [Jurisdiction], jurisdictions, member=False, direction=IN
         )
 
-        if not start:
-            self.start = Datetime()
-        if not finish:
-            self.finish = Datetime()
         if not date:
             self.date = Datetime()
 
@@ -604,7 +649,12 @@ class License(Entity):
         return True
 
     def in_jurisdication(self, location):
-        return location in self.jurisdictions
+        if len(self.jurisdictions) == 0:  # no specified jurisdiction
+            return True
+        for j in self.jurisdictions:
+            if location == j or location in j.regions:
+                return True
+        return False
 
     def valid_party(self, party):
         return party in self.parties
@@ -619,7 +669,7 @@ class License(Entity):
             if not self.with_party(party=party):
                 return False
         if location is not None:
-            if not self.within_jurisdiction(location=location):
+            if not self.in_jurisdication(location=location):
                 return False
         if time is not None:
             if not self.within_lifetime(time=time):
@@ -627,14 +677,303 @@ class License(Entity):
         return True
 
     def is_revoked(self):
-        return self.status == LicenseStatus.REVOKED
+        return self.status == ProvisionStatus.REVOKED
 
     def revoke(self, timestamp=None):
         if not self.is_revoked():
             if timestamp is None:
                 timestamp = Datetime()
             self.revoked = timestamp
-            self.status = LicenseStatus.REVOKED
+            self.status = ProvisionStatus.REVOKED
+
+
+class DeliveryLevel(enum.IntEnum):
+    """
+    Where the results of a model are permitted to go
+    """
+
+    INVALID = 0
+    NONE = 1  # No delivery to anyone, testing only
+    ASSISTIVE = 2  # Not in the output, but used as part of production
+    INTERNAL = 3  # In the output but only given to another dept
+    CLIENT = 4  # In the output, delievery to client, maybe not in the final show
+    FINAL = 5  # Delivery as part of the actual show
+
+    def __str__(self):
+        return self.name.upper()
+
+
+class Persistence(enum.IntEnum):
+    """
+    How the results are stored
+    """
+
+    INVALID = 0
+    BUSINESS_OPS = 1  # not used in production assets
+    PRODUCTION_USE = 2  # in production but not persistent
+    TRANSFORMATIONAL = 3  # results are stored and reworked
+
+    def __str__(self):
+        return self.name.upper()
+
+
+class Approval(Entity):
+    """
+    Approvals for artifacts at a facility, usually pertaining to a context
+    and set of uses.
+
+    Approvals can also require or exclude certain rights, which can be a way
+    to override the rights on existing licenses for the artifacts to a more
+    strict setting - eg. no fine-tuning, even when fine-tuning is permitted
+    in the model's licenses
+    """
+
+    def __init__(
+        self,
+        name=None,
+        artifacts=None,
+        purpose=None,
+        contexts=None,
+        infrastructures=None,
+        delivery=None,
+        persistence=None,
+        permitted_uses=None,
+        excluded_uses=None,
+        licenses=None,
+        permitted_rights=None,
+        excluded_rights=None,
+        approved_by=None,
+        approved_date=None,
+        start=None,
+        finish=None,
+        status=ProvisionStatus.ACTIVE,
+        tools=None,
+        notes=None,
+        externals=None,
+        derivatives_approved=False,
+        jurisdictions=None,
+    ):
+        super(Approval, self).__init__(name=name, externals=externals)
+
+        # inputs
+        self.add_property(
+            "approved_by", [Party], approved_by, member=False, direction=IN
+        )
+        self.add_property(
+            "artifacts", [Artifact], artifacts, member=False, direction=IN
+        )
+        self.add_property("contexts", [Context], contexts, member=False, direction=IN)
+        self.add_property(
+            "infrastructures", [Infrastructure], infrastructures, direction=IN
+        )
+        self.add_property(
+            "delivery",
+            DeliveryLevel,
+            delivery,
+            default=DeliveryLevel.FINAL,  # MOST restrictive
+        )
+        self.add_property("persistence", Persistence, persistence, direction=IN)
+        self.add_property("purpose", str, purpose, direction=IN)
+        self.add_property("notes", [str], notes, direction=IN)
+        self.add_property("approved_date", Datetime, approved_date, direction=IN)
+        self.add_property("start", Datetime, start, direction=IN)
+        self.add_property("finish", Datetime, finish, direction=IN)
+        self.add_property(
+            "status",
+            ProvisionStatus,
+            status,
+            default=ProvisionStatus.ACTIVE,
+            direction=IN,
+        )
+        self.add_property(
+            "derivatives_approved", bool, derivatives_approved, direction=IN
+        )
+        self.add_property(
+            "permitted_uses", [Use], permitted_uses, member=False, direction=IN
+        )
+        self.add_property(
+            "excluded_uses", [Use], excluded_uses, member=False, direction=IN
+        )
+        self.add_property("licenses", [License], licenses, member=False, direction=IN)
+        self.add_property(
+            "permitted_rights", [Right], permitted_rights, member=False, direction=IN
+        )
+        self.add_property(
+            "excluded_rights", [Right], excluded_rights, member=False, direction=IN
+        )
+        self.add_property("tools", [Tool], tools, member=False, direction=IN)
+        self.add_property(
+            "infrastructures",
+            [Infrastructure],
+            infrastructures,
+            member=False,
+            direction=IN,
+        )
+        self.add_property(
+            "jurisdictions", [Jurisdiction], jurisdictions, member=False, direction=IN
+        )
+
+    @classmethod
+    def category(cls):
+        return "Approval"
+
+    def is_active(self):
+        return self.status == ProvisionStatus.ACTIVE
+
+    def permits_uses(self, uses):
+        return all(self._permits_use(use) for use in uses)
+
+    def _permits_use(self, use):
+        if use in self.excluded_uses:
+            return False
+        if use in self.permitted_uses:
+            return True
+        if use.specializations:
+            for child in use.specializations:
+                if self._permits_use(child):
+                    return True
+        return False
+
+    def permits_context(self, context):
+        if context is None:
+            return False
+        return any(
+            context.path == c.path or c.path in context.path.parents
+            for c in self.contexts
+        )
+
+    def permits_infrastructure(self, infrastructure):
+        # Can be run anywhere
+        if not self.infrastructures:
+            return True
+        tiered = range(Infrastructure.LOCAL, Infrastructure.REMOTE_MULTI + 1)
+        for permitted in self.infrastructures:
+            if infrastructure == permitted:
+                return True
+            # Tiered comparison if possible
+            if (
+                infrastructure in tiered
+                and permitted in tiered
+                and infrastructure <= permitted
+            ):
+                return True
+        return False
+
+    def permits_delivery(self, delivery):
+        if delivery == DeliveryLevel.INVALID:
+            return False
+        if self.delivery == DeliveryLevel.INVALID:
+            return False
+        if delivery is None:
+            return False
+        if self.delivery is None:
+            return True
+        return delivery <= self.delivery
+
+    def permits_rights(self, rights):
+        """
+        Check rights list is permitted by the approval
+
+        When permitted rights are declared, they are explicit and all
+        rights must be part of what's permitted. But when they are undeclared,
+        any rights are allowed
+
+        Excluded rights must always be absent from the rights list
+        """
+        # make our list properties into sets
+        rights = set(rights or [])
+        permitted = set(self.permitted_rights or [])
+        excluded = set(self.excluded_rights or [])
+
+        # all rights must not be in excludes
+        if not rights.isdisjoint(excluded):
+            return False
+
+        # empty permissions means open
+        if not permitted:
+            return True
+
+        # when permissions are declared, all rights must be explicitly permitted
+        if not rights.issubset(permitted):
+            return False
+
+        # all good
+        return True
+
+    def permits_jurisdiction(self, jurisdiction):
+        if len(self.jurisdictions) == 0:  # no specified jurisdiction
+            return True
+        for j in self.jurisdictions:
+            if jurisdiction == j or jurisdiction in j.regions:
+                return True
+        return False
+
+
+class Tool(Entity):
+    def __init__(
+        self,
+        name=None,
+        description=None,
+    ):
+        super(Tool, self).__init__(name=name)
+        self.add_property("description", str, description)
+
+    @classmethod
+    def category(cls):
+        return "Tool"
+
+
+class Use(Entity):
+    def __init__(
+        self,
+        name=None,
+        aliases=None,
+        description=None,
+        specializations=None,
+    ):
+        super(Use, self).__init__(name=name, aliases=aliases)
+        self.add_property("description", str, description)
+        self.add_property("specializations", [Use], specializations, direction=OUT)
+
+    @classmethod
+    def category(cls):
+        return "Use"
+
+
+class Context(Entity):
+    def __init__(
+        self,
+        name=None,
+        string=None,
+        show=None,
+        sequence=None,
+        shot=None,
+        parents=None,
+    ):
+        super(Context, self).__init__(name)
+        self.add_property("string", str, string)
+        self.add_property("show", str, show)
+        self.add_property("sequence", str, sequence)
+        self.add_property("shot", str, shot)
+        self.add_property("parents", [Context], parents, member=False, direction=IN)
+
+    @classmethod
+    def category(cls):
+        return "Context"
+
+    @property
+    def path(self):
+        return Path(self.string)
+
+    def __str__(self):
+        return self.string
+
+
+class Parameters(Entity):
+
+    @classmethod
+    def category(cls):
+        return "Parameters"
 
 
 class Inference(Entity):
@@ -662,23 +1001,109 @@ class Inference(Entity):
         metric=1.0,
         externals=None,
         solution=None,
+        session=None,
+        infrastructure=None,
+        author=None,
+        caller=None,
+        parameters=None,
+        use=None,
+        approval=None,
+        functions=None,
     ):
         """Initialize the Inference with model, weights, and results."""
         super(Inference, self).__init__(
             name=name,
-            context=context,
             externals=externals,
+            author=author,
         )
 
-        # references
-        self.add_property("model", Model, model, member=False, direction=IN)
-        self.add_property("inputs", Dataset, inputs, member=False, direction=IN)
-        self.add_property("weights", Weights, weights, member=False, direction=IN)
-        self.add_property("solution", Solution, solution, member=False, direction=IN)
+        # inputs
+        self.add_property(
+            "model",
+            Model,
+            model,
+            member=False,
+            direction=IN,
+            description="The specific model",
+        )
+        self.add_property(
+            "functions",
+            [Function],
+            functions,
+            member=False,
+            direction=IN,
+            description="Replacements to portions of the model",
+        )
+        self.add_property(
+            "inputs",
+            Dataset,
+            inputs,
+            member=False,
+            direction=IN,
+        )
+        self.add_property(
+            "weights",
+            [Weights],
+            weights,
+            member=False,
+            direction=IN,
+        )
+        self.add_property(
+            "solution",
+            Solution,
+            solution,
+            member=False,
+            direction=IN,
+        )
+        self.add_property(
+            "session",
+            Session,
+            session,
+            member=False,
+            direction=IN,
+            description="The session that ran this inference",
+        )
+        self.add_property(
+            "infrastructure",
+            Infrastructure,
+            infrastructure,
+            default=Infrastructure.UNKNOWN,
+            direction=IN,
+            description="Where the inference was ran",
+        )
+        self.add_property(
+            "parameters",
+            Parameters,
+            parameters,
+            direction=IN,
+            description="The inference parameters",
+        )
+        self.add_property(
+            "approval",
+            Approval,
+            approval,
+            direction=IN,
+            description="The approval under which this inference was ran",
+        )
+        self.add_property(
+            "context",
+            Context,
+            context,
+            direction=IN,
+            description="The specific context this inference was ran",
+        )
+        self.add_property(
+            "use",
+            Use,
+            use,
+            direction=IN,
+            description="The specific use this inference was ran",
+        )
 
-        # members
+        # outputs
+        self.add_property("outputs", Dataset, outputs, member=False, direction=OUT)
         self.add_property("metric", float, metric, direction=OUT)
-        self.add_property("outputs", Dataset, outputs, member=True, direction=OUT)
+        self.add_property("caller", str, caller, direction=OUT)
 
     @classmethod
     def category(cls):
@@ -702,6 +1127,10 @@ class Artifact(Entity, ABC):
         self,
         name=None,
         uri=None,
+        ancestors=None,
+        includes=None,
+        variants=None,
+        checksum=None,
         version=None,
         licenses=None,
         origin=None,
@@ -710,55 +1139,89 @@ class Artifact(Entity, ABC):
         context=None,
         tags=None,
         dependencies=None,
-        ancestors=None,
-        variants=None,
         externals=None,
         solution=None,
+        infrastructure=Infrastructure.UNKNOWN,
+        delivery=None,
+        description=None,
     ):
         """Initialize the Artifact with metadata and relationships."""
         super(Artifact, self).__init__(
             name=name,
-            context=context,
             externals=externals,
+            author=author,
         )
 
-        # licenses for this artifact
+        # inputs
         self.add_property("licenses", [License], licenses, member=False, direction=IN)
-
-        # arbitrary tags
         self.add_property("tags", [Tag], tags, member=False, direction=IN)
-
-        # sources for this artifact
         self.add_property(
             "ancestors", [Artifact], ancestors, member=False, direction=IN
         )
-
-        # organisation that made this artifact - e.g WetaFX
+        self.add_property("includes", [Artifact], includes, member=False, direction=IN)
         self.add_property("origin", Party, origin, member=False, direction=IN)
-
-        # location where this artifact was made - e.g. NZ/WLG
         self.add_property(
             "location", Jurisdiction, location, member=False, direction=IN
         )
-
         self.add_property("version", Version, version, required=True, direction=IN)
-
-        # owning solution
         self.add_property("solution", Solution, solution, member=False, direction=IN)
+        self.add_property(
+            "context",
+            Context,
+            context,
+            direction=IN,
+            description="The context this artifact belongs to",
+        )
+        self.add_property("delivery", DeliveryLevel, delivery, direction=IN)
+        self.add_property(
+            "dependencies",
+            [Package],
+            dependencies,
+            direction=IN,
+            description="What packages this might need in the env",
+        )
 
-        # members
+        # outputs
         self.add_property(
-            "dependencies", [Package], dependencies, direction=IN
-        )  # what packages this might need in the env
+            "uri",
+            URI,
+            uri,
+            required=True,
+            direction=OUT,
+            description="Data location in the asset manager",
+        )
         self.add_property(
-            "author", str, author, direction=OUT
-        )  # arbitrary string for who made it
+            "checksum",
+            str,
+            checksum,
+            required=True,
+            direction=OUT,
+            description="Optional hash of the artifact",
+        )
         self.add_property(
-            "uri", URI, uri, required=True, direction=OUT
-        )  # data location in the asset manager
+            "variants",
+            [Artifact],
+            variants,
+            member=True,
+            direction=OUT,
+            description="Provenance equivalent versions",
+        )
         self.add_property(
-            "variants", [Artifact], variants, member=True, direction=OUT
-        )  # provenance equiv. versions
+            "infrastructure",
+            Infrastructure,
+            infrastructure,
+            default=Infrastructure.UNKNOWN,
+            direction=OUT,
+            description="Where this artifact is hosted",
+        )
+        self.add_property(
+            "description",
+            str,
+            description,
+            required=True,
+            direction=OUT,
+            description="Summary of what this is",
+        )
 
     def set_solution(self, solution):
         """Add artifacts only if is_compliant"""
@@ -767,31 +1230,43 @@ class Artifact(Entity, ABC):
             return True
         return False
 
+    @property
+    def key(self):
+        """
+        Override key to use URI for assets - which are unique
+        """
+        return self.uri if self.uri is not None else super(Artifact, self).key
+
 
 class Resource(Artifact):
-
     def __init__(
         self,
         name=None,
         uri=None,
+        author=None,
         version=None,
         licenses=None,
         context=None,
+        delivery=None,
         tags=None,
         ancestors=None,
         variants=None,
         externals=None,
+        infrastructure=None,
     ):
         super(Resource, self).__init__(
             name=name,
             uri=uri,
             version=version,
+            author=author,
             licenses=licenses,
             tags=tags,
             context=context,
             ancestors=ancestors,
             variants=variants,
             externals=externals,
+            infrastructure=infrastructure,
+            delivery=delivery,
         )
 
     @classmethod
@@ -800,22 +1275,14 @@ class Resource(Artifact):
         return "Resource"
 
 
-class Model(Artifact):
+class Function(Artifact):
     """
-    Entity representing a machine learning model artifact.
-
-    The Model class extends Artifact to represent ML models with input/output
-    type specifications, performance metrics, and dataset associations. It
-    tracks model lineage and provides queries for related training runs.
-
-    Models are a fundamental type and owned by the store, though they can be
-    referenced by solutions.
+    A functional subsystem
     """
 
     def __init__(
         self,
         name=None,
-        model_id=None,
         context=None,
         uri=None,
         version=None,
@@ -830,9 +1297,12 @@ class Model(Artifact):
         ancestors=None,
         variants=None,
         externals=None,
+        infrastructure=None,
+        delivery=None,
+        description=None,
     ):
         """Initialize the Model with type specifications and metadata."""
-        super(Model, self).__init__(
+        super(Function, self).__init__(
             name=name,
             context=context,
             uri=uri,
@@ -844,11 +1314,12 @@ class Model(Artifact):
             ancestors=ancestors,
             variants=variants,
             externals=externals,
+            infrastructure=infrastructure,
+            delivery=delivery,
+            description=description,
         )
 
         # members
-        self.add_property("model_id", str, model_id, required=True, direction=OUT)
-        self.add_property("metric", float, 1.0, required=True, direction=OUT)
         self.add_property(
             "input_names",
             [str],
@@ -878,6 +1349,71 @@ class Model(Artifact):
 
     @classmethod
     def category(cls):
+        return "Function"
+
+
+class Model(Function):
+    """
+    Entity representing a machine learning model artifact.
+
+    The Model class extends Artifact to represent ML models with input/output
+    type specifications, performance metrics, and dataset associations. It
+    tracks model lineage and provides queries for related training runs.
+
+    Models are a fundamental type and owned by the store, though they can be
+    referenced by solutions.
+    """
+
+    def __init__(
+        self,
+        name=None,
+        model_id=None,
+        context=None,
+        uri=None,
+        version=None,
+        licenses=None,
+        origin=None,
+        author=None,
+        input_names=None,
+        input_types=None,
+        output_names=None,
+        output_types=None,
+        dependencies=None,
+        ancestors=None,
+        variants=None,
+        externals=None,
+        infrastructure=None,
+        delivery=None,
+        description=None,
+    ):
+        """Initialize the Model with type specifications and metadata."""
+        super(Model, self).__init__(
+            name=name,
+            context=context,
+            uri=uri,
+            version=version,
+            licenses=licenses,
+            origin=origin,
+            author=author,
+            dependencies=dependencies,
+            ancestors=ancestors,
+            variants=variants,
+            externals=externals,
+            infrastructure=infrastructure,
+            delivery=delivery,
+            input_names=input_names,
+            input_types=input_types,
+            output_names=output_names,
+            output_types=output_types,
+            description=description,
+        )
+
+        # members
+        self.add_property("model_id", str, model_id, required=True, direction=OUT)
+        self.add_property("metric", float, 1.0, required=True, direction=OUT)
+
+    @classmethod
+    def category(cls):
         """Get the entity type name."""
         return "Model"
 
@@ -899,12 +1435,15 @@ class Checkpoint(Artifact):
         context=None,
         uri=None,
         model=None,
+        author=None,
         version=None,
         licenses=None,
         dependencies=None,
         externals=None,
         metric=1.0,
         epoch=0,
+        infrastructure=None,
+        delivery=None,
     ):
         """Initialize the Checkpoint with model and run associations."""
         super(Checkpoint, self).__init__(
@@ -915,6 +1454,9 @@ class Checkpoint(Artifact):
             licenses=licenses,
             dependencies=dependencies,
             externals=externals,
+            infrastructure=infrastructure,
+            author=author,
+            delivery=delivery,
         )
 
         # externals
@@ -947,15 +1489,17 @@ class Weights(Artifact):
         name=None,
         context=None,
         uri=None,
+        author=None,
         version=None,
         licenses=None,
         origin=None,
-        author=None,
         model=None,
         metric=1.0,
         epoch=0,
         dependencies=None,
         externals=None,
+        infrastructure=None,
+        delivery=None,
     ):
         """Initialize the Weights with model association and performance metric."""
         super(Weights, self).__init__(
@@ -968,6 +1512,8 @@ class Weights(Artifact):
             author=author,
             dependencies=dependencies,
             externals=externals,
+            infrastructure=infrastructure,
+            delivery=delivery,
         )
 
         # references)
@@ -1047,6 +1593,9 @@ class Dataset(Artifact):
         datasets=None,
         dependencies=None,
         externals=None,
+        infrastructure=None,
+        delivery=None,
+        description=None,
     ):
         """Initialize the Dataset with items and metadata."""
         super(Dataset, self).__init__(
@@ -1059,19 +1608,90 @@ class Dataset(Artifact):
             author=author,
             dependencies=dependencies,
             externals=externals,
+            infrastructure=infrastructure,
+            delivery=delivery,
+            description=description,
         )
 
-        # references
-        self.add_property("datasets", [Dataset], datasets, member=False, direction=IN)
-
-        # members
+        # properties
         self.add_property(
-            "assets",
+            "source_datasets", [Dataset], datasets, member=False, direction=IN
+        )
+        self.add_property(
+            "source_assets",
             [Asset],
             assets,
-            direction=OUT,
             member=False,
+            direction=IN,
         )
+        self.add_property(
+            "derivative_datasets",
+            [Dataset],
+            None,
+            member=False,
+            direction=OUT,
+        )
+        self.add_property(
+            "derivative_assets",
+            [Asset],
+            None,
+            member=False,
+            direction=OUT,
+        )
+
+        # proxies
+        self._assets = self.source_assets
+        self._datasets = self.source_datasets
+
+    @property
+    def sources(self):
+        return self.source_assets + self.source_datasets
+
+    @property
+    def derivatives(self):
+        return self.derivative_assets + self.derivative_datasets
+
+    @property
+    def datasets(self):
+        return self._datasets
+
+    def add_datasets(self, datasets):
+        self._datasets.extend(datasets)
+
+    def remove_datasets(self, datasets):
+        self._datasets = [d for d in self._datasets if d not in datasets]
+
+    @property
+    def assets(self):
+        return self._assets
+
+    def add_assets(self, assets):
+        self._assets.extend(assets)
+
+    def remove_assets(self, assets):
+        self._assets = [a for a in self._assets if a not in assets]
+
+    def set_as_source(self, source=True):
+        if source:
+            self.derivative_assets.extend(self.source_assets)
+            self.derivative_datasets.extend(self.source_datasets)
+            self.source_assets = []
+            self.source_datasets = []
+            self._assets = self.derivative_assets
+            self._datasets = self.derivative_datasets
+        else:
+            self.source_assets.extend(self.derivative_assets)
+            self.source_datasets.extend(self.derivative_datasets)
+            self.derivative_assets = []
+            self.derivative_datasets = []
+            self._assets = self.source_assets
+            self._datasets = self.source_datasets
+
+    def clear(self):
+        self.derivative_assets = []
+        self.derivative_datasets = []
+        self.source_assets = []
+        self.source_datasets = []
 
     def __getitem__(self, index):
         if isinstance(index, int):
@@ -1159,6 +1779,8 @@ class Asset(Artifact):
         dependencies=None,
         externals=None,
         watermarks=None,
+        infrastructure=None,
+        delivery=None,
     ):
         """Initialize the Asset with optional inference association."""
         super(Asset, self).__init__(
@@ -1171,6 +1793,8 @@ class Asset(Artifact):
             author=author,
             dependencies=dependencies,
             externals=externals,
+            infrastructure=infrastructure,
+            delivery=delivery,
         )
         self.add_property("watermarks", [Watermark], watermarks, direction=OUT)
 
@@ -1178,9 +1802,3 @@ class Asset(Artifact):
     def category(cls):
         """Get the entity type name."""
         return "Asset"
-
-    def is_tracked(self):
-        """
-        Assets are never pushed to the DB - we don't store Ops assets
-        """
-        return False

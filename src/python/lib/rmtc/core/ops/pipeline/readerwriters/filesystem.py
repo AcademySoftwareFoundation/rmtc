@@ -3,7 +3,10 @@
 
 import os
 import tempfile
+
 from pathlib import Path
+
+from blake3 import blake3
 
 from rmtc.ops.pipeline import ReaderWriter
 from rmtc.system import FileURI, RMTCException
@@ -41,6 +44,21 @@ class DiskReaderWriter(ReaderWriter):
     @property
     def identity_mode(self):
         return self._identity_mode
+
+    def hash_artifacts(self, artifacts):
+        hashes = []
+        for artifact in artifacts:
+            hashed = None
+            if artifact.io is not None:
+                hashed = artifact.io.hash_uri(artifact.uri, artifact)
+            if hashed is None:
+                b3 = blake3()
+                path = str(artifact.uri.path)
+                if os.path.isfile(path) and os.path.getsize(path) > 0:
+                    b3.update_mmap(path)
+                    hashed = b3.hexdigest()
+            hashes.append(hashed)
+        return hashes
 
     def set_identity_mode(self, identity_mode):
         if identity_mode not in self.IDENTITY_MODES:

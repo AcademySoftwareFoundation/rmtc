@@ -20,6 +20,9 @@ class AWSJob(Job):
         job_id=None,
         job_range=None,
         rmtc_system=None,
+        timeout=None,
+        back_off=None,
+        retries=None,
     ):
         """Initialize AWSJob with AWS-specific configuration."""
         super(AWSJob, self).__init__(
@@ -27,6 +30,9 @@ class AWSJob(Job):
             rmtc_system=rmtc_system,
             job_id=job_id,
             job_range=job_range,
+            timeout=timeout,
+            back_off=back_off,
+            retries=retries,
         )
 
     def start(self):

@@ -96,7 +96,6 @@ class TableIterator(ABC):
 
 
 class PaddedTableIterator(TableIterator):
-
     def __init__(
         self,
         items,

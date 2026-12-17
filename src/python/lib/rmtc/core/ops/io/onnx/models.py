@@ -25,8 +25,8 @@ class ONNXSessionFile(IO):
     def get_scheme(self):
         return "file"
 
-    def get_artifact_type(self):
-        return ONNXModel
+    def get_artifact_types(self):
+        return (ONNXModel,)
 
     def is_uri_supported(self, uri):
         if uri.scheme == "file":
@@ -59,8 +59,8 @@ class ONNXModelFile(IO):
     def get_scheme(self):
         return "file"
 
-    def get_artifact_type(self):
-        return ONNXModel
+    def get_artifact_types(self):
+        return (ONNXModel,)
 
     def is_uri_supported(self, uri):
         if uri.scheme == "file":

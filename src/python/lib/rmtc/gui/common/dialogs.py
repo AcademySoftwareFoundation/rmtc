@@ -9,7 +9,6 @@ from rmtc.system import URI, TypeName
 
 
 class CredentialsDialog(QtWidgets.QDialog):
-
     def __init__(self, credentials=(None, None)):
         super(CredentialsDialog, self).__init__()
 
@@ -51,7 +50,6 @@ class CredentialsDialog(QtWidgets.QDialog):
 
 
 class NewEntityDialog(QtWidgets.QDialog):
-
     def __init__(self, category, factory):
 
         super(NewEntityDialog, self).__init__()

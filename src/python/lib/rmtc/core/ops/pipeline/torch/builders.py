@@ -10,7 +10,6 @@ from rmtc.system import URI
 
 
 class TorchScriptBuilder(Builder):
-
     def is_supported(self, artifact):
         if artifact.category() != "Weights":
             return False

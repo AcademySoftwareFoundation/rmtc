@@ -20,7 +20,6 @@ class PropertyDirection(enum.IntEnum):
     INVALID = 0
     IN = 1
     OUT = 2
-    INOUT = 3
 
     def __repr__(self):
         return self.name.upper()
@@ -55,7 +54,6 @@ class Unlocked:
 
 
 class Immutable:
-
     def __init__(self, obj):
         self._obj = obj
         self._immutable = obj.is_immutable()
@@ -104,7 +102,6 @@ class PropertyContainer(enum.IntEnum):
 # Convienience alias
 IN = PropertyDirection.IN
 OUT = PropertyDirection.OUT
-INOUT = PropertyDirection.INOUT
 
 
 class PropertyType(enum.IntEnum):
@@ -173,9 +170,10 @@ class Property:
         value=None,
         hidden=False,
         default=None,
-        direction=PropertyDirection.INOUT,
+        direction=PropertyDirection.IN,
         volatile=False,
         readonly=False,
+        description=None,
     ):
         """Initialize Property with type and ownership configuration."""
         # get and check prop name
@@ -196,6 +194,7 @@ class Property:
         self._direction = direction
         self._broadcaster = Broadcaster()
         self._volatile = volatile
+        self._description = description
 
         # let construction set initial value
         self._readonly = False
@@ -236,6 +235,11 @@ class Property:
     def required(self):
         """Get required flag."""
         return self._required
+
+    @property
+    def description(self):
+        """Get string description."""
+        return self._description
 
     @property
     def hidden(self):
@@ -300,13 +304,10 @@ class Property:
         return self._obj
 
     def is_input(self):
-        return self._direction in [PropertyDirection.IN, PropertyDirection.INOUT]
+        return self._direction in [PropertyDirection.IN]
 
     def is_output(self):
-        return self._direction in [PropertyDirection.OUT, PropertyDirection.INOUT]
-
-    def is_inputoutput(self):
-        return self._direction == PropertyDirection.INOUT
+        return self._direction in [PropertyDirection.OUT]
 
     def is_value(self):
         """Check if property is a value."""
@@ -829,19 +830,24 @@ class Data:
         """Clear all properties and reset internal caches."""
         self._properties = {}
 
+    def remove_property(self, prop):
+        if prop in self._properties.value():
+            self._properties.remove(prop.name)
+
     def add_property(
         self,
         name,
         type_class,
         value=None,
         member=True,
-        direction=PropertyDirection.INOUT,
+        direction=PropertyDirection.IN,
         required=False,
         valid_values=None,
         hidden=False,
         default=None,
         volatile=False,
         readonly=False,
+        description=None,
     ):
         """
         Add a typed property to the object with automatic type introspection.
@@ -926,15 +932,15 @@ class Data:
                 value = []
             else:
                 if prop_type == PropertyType.OBJECT:
-                    value = None
+                    value = None if default is None else default
                 elif prop_type == PropertyType.DATETIME:
-                    value = Datetime()
+                    value = Datetime() if default is None else default
                 elif prop_type == PropertyType.VERSION:
-                    value = Version("1.0.0")
+                    value = Version("1.0.0") if default is None else default
                 elif prop_type == PropertyType.ENUM:
-                    value = 0
+                    value = 0 if default is None else default
                 else:
-                    value = type_class()
+                    value = type_class() if default is None else default
 
         existing = self._properties.get(name)
         if existing is not None and existing.readonly:
@@ -957,6 +963,7 @@ class Data:
             direction=direction,
             volatile=volatile,
             readonly=readonly,
+            description=description,
         )
         self._properties[name] = prop  # overrides
 
@@ -1048,6 +1055,8 @@ class Object:
 
     def __eq__(self, other):
         """Objects are the same IF they share the UUID"""
+        if not isinstance(other, Object):
+            return NotImplemented
         if other is None:
             return False
         return self._obj_id == other._obj_id
@@ -1093,6 +1102,13 @@ class Object:
     def obj_id(self, value):
         """Override the ID."""
         self._obj_id = value
+
+    @property
+    def key(self):
+        """
+        Object ID is the key in general
+        """
+        return self._obj_id
 
     @property
     def parent(self):
@@ -1212,19 +1228,23 @@ class Object:
                         objs.append(obj)
         return objs
 
+    def remove_property(self, prop):
+        self._data.remove_property(prop)
+
     def add_property(
         self,
         name,
         type_class,
         value=None,
         member=True,
-        direction=PropertyDirection.INOUT,
+        direction=PropertyDirection.IN,
         required=False,
         valid_values=None,
         hidden=False,
         default=None,
         volatile=False,
         readonly=False,
+        description=None,
     ):
         """
         Add a typed property to the object.
@@ -1246,6 +1266,7 @@ class Object:
             default=default,
             volatile=volatile,
             readonly=readonly,
+            description=None,
         )
         prop.broadcaster.add(
             PropertyMessage.ACCESSED, lambda prop: self.property_accessed(prop)
@@ -1319,6 +1340,7 @@ class Objects:
 
     def __init__(self):
         """Initialize the DOM manager with empty collections."""
+        self._key_map = {}
         self._id_map = {}
         self._objects = set()
 
@@ -1328,16 +1350,27 @@ class Objects:
 
     def clear(self):
         """Clear all stored objects from all collections."""
+        self._key_map = {}
         self._id_map = {}
         self._objects = set()
 
     def __getitem__(self, key):
+        """
+        Should be able to retrive an object by it's unique key
+        OR it's ID
+        """
+        if key in self._key_map:
+            return self._key_map[key]
         if key in self._id_map:
             return self._id_map[key]
         return None
 
     def __contains__(self, key):
-        return key in self._id_map
+        if key in self._key_map:
+            return True
+        if key in self._id_map:
+            return True
+        return False
 
     def add(self, objects, add_refs=True):
         """Add objects to appropriate collections based on their entity type."""
@@ -1351,13 +1384,18 @@ class Objects:
                 raise RMTCException("Invalid object being added to DOM")
             if obj.obj_id is None:
                 raise RMTCException(f"Invalid id on {obj}")
-            if obj.obj_id in self._id_map:
+            if obj.key is None:
+                raise RMTCException(f"Invalid key on {obj}")
+            if obj.key in self:
                 continue
 
             # add to return list
             added.append(obj)
 
             # update maps - this ends up storing every entity
+            # key and id are possibly different and we must
+            # prevent duplicated keys - so we have 2 maps
+            self._key_map[obj.key] = obj
             self._id_map[obj.obj_id] = obj
 
             # recurse to the references
@@ -1366,7 +1404,7 @@ class Objects:
                     self.add(obj.get_referenced_objects())
 
         # update list cache
-        self._objects = set(self._id_map.values())
+        self._objects = set(self._key_map.values())
 
         return added
 
@@ -1379,17 +1417,18 @@ class Objects:
             # quick checks
             if obj is None:
                 raise RMTCException("Invalid object being added")
-            if obj.obj_id is None:
+            if obj.key is None:
                 raise RMTCException(f"Invalid id on {obj}")
-            if obj.obj_id not in self._id_map:
+            if obj.key not in self._key_map:
                 continue
 
             # add to return list
             removed.append(obj)
 
             # update internal storage
+            del self._key_map[obj.key]
             del self._id_map[obj.obj_id]
-            self._objects = list(self._id_map.values())
+            self._objects = list(self._key_map.values())
 
             # recurse to the references
             if remove_refs:
