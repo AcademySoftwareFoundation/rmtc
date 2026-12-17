@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Contributors to the RMTC Project
 
+import os
 import enum
 import weakref
 
@@ -25,14 +26,15 @@ class MergeType(enum.IntEnum):
 
 class EntityMessage(enum.IntEnum):
 
-    CREATED = 0
-    UPDATED = 1
-    SYNCED = 2
-    DELETED = 3
-    REQUIRES_CREATE = 4
-    REQUIRES_UPDATE = 5
-    REQUIRES_SYNC = 6
-    REQUIRES_DELETE = 7
+    INVALID = 0
+    CREATED = 1
+    UPDATED = 2
+    SYNCED = 3
+    DELETED = 4
+    REQUIRES_CREATE = 5
+    REQUIRES_UPDATE = 6
+    REQUIRES_SYNC = 7
+    REQUIRES_DELETE = 8
 
     def __repr__(self):
         return self.name.upper()
@@ -67,24 +69,25 @@ class Entity(Object, ABC):
     def __init__(
         self,
         name=None,
+        aliases=None,
         obj_id=None,
-        context=None,
         active=True,
         externals=None,
+        author=None,
     ):
         """Initiailize"""
         super(Entity, self).__init__(name=name, obj_id=obj_id)
-        self.add_property(
-            "context",
-            str,
-            context,
-            required=True,
-        )
         self.add_property(
             "active",
             bool,
             active,
             hidden=True,
+        )
+        self.add_property(
+            "aliases",
+            [str],
+            aliases,
+            required=True,
         )
         self.add_property(
             "externals",
@@ -99,6 +102,13 @@ class Entity(Object, ABC):
             required=True,
             hidden=True,
             readonly=True,
+        )
+        self.add_property(
+            "author",
+            str,
+            author,
+            default=os.environ.get("USER"),
+            required=True,
         )
 
         self._store = None  # the store the id is valid for
@@ -338,7 +348,6 @@ class Entity(Object, ABC):
 
 
 class Proxy(Entity):
-
     def __init__(
         self,
         category=None,
@@ -653,13 +662,14 @@ class Sync:
 
 class StoreMessage(enum.IntEnum):
 
-    ADDED = 0
-    REMOVED = 1
-    CLEARED = 2
-    SYNCED = 3
-    UPDATED = 4
-    DELETED = 5
-    FETCHED = 6
+    INVALID = 0
+    ADDED = 1
+    REMOVED = 2
+    CLEARED = 3
+    SYNCED = 4
+    UPDATED = 5
+    DELETED = 6
+    FETCHED = 7
 
     def __repr__(self):
         return self.name.upper()

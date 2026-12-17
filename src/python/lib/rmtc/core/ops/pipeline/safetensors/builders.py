@@ -8,7 +8,6 @@ from rmtc.system import FileURI
 
 
 class SafetensorsWeightsBuilder(Builder):
-
     def is_supported(self, artifact):
         if not isinstance(artifact, TorchWeights):
             return False

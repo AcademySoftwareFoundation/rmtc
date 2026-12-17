@@ -12,6 +12,7 @@ from rmtc.system.objects import Objects
 from rmtc.interface import Server as BaseServer
 from rmtc.core.system.serializers.json import JSONSerializer
 from rmtc.core.interface.rest.client import API_VERSION
+from rmtc.core.track.classifiers.damicus import DamicusClassifier
 
 
 # hard cap on ?limit= so one request can't pull the whole store
@@ -22,12 +23,8 @@ def create_app():
     """
     Create a WSGI app as the entrypoint for a server like gunicorn
     """
-    username = os.environ.get("RMTC_USER")
-    password = os.environ.get("RMTC_PW")
-
     rmtc_sys = System(
         config=Config(name=os.environ.get("RMTC_SERVER_CONFIG")),
-        credentials=(username, password),
     )
     if not rmtc_sys.track.is_valid():
         raise RuntimeError(
@@ -124,6 +121,27 @@ class Server(BaseServer):
             entities = self.get_licenses(name=name, limit=limit, exact=exact)
             return self._json(entities)
 
+        @self._flask.route(f"{prefix}/uses", methods=["GET"])
+        def get_uses():
+            """REST endpoint for use retrieval by name."""
+            name, limit, exact = self._query_args()
+            entities = self.get_uses(name=name, limit=limit, exact=exact)
+            return self._json(entities)
+
+        @self._flask.route(f"{prefix}/contexts", methods=["GET"])
+        def get_contexts():
+            """REST endpoint for context retrieval by name."""
+            name, limit, exact = self._query_args()
+            entities = self.get_contexts(name=name, limit=limit, exact=exact)
+            return self._json(entities)
+
+        @self._flask.route(f"{prefix}/approvals", methods=["GET"])
+        def get_approvals():
+            """REST endpoint for approval retrieval by name."""
+            name, limit, exact = self._query_args()
+            entities = self.get_approvals(name=name, limit=limit, exact=exact)
+            return self._json(entities)
+
         @self._flask.route(f"{prefix}/solutions", methods=["GET"])
         def get_solutions():
             """REST endpoint for solution retrieval by name."""
@@ -151,6 +169,24 @@ class Server(BaseServer):
             name, limit, exact = self._query_args()
             entities = self.get_assets(name=name, limit=limit, exact=exact)
             return self._json(entities)
+
+        @self._flask.route(f"{prefix}/damicus", methods=["GET"])
+        def get_damicus():
+            """REST endpoint for getting the Damicus string of a model"""
+            model_ids = [
+                model_id
+                for model_id in request.args.get("model_ids", "").split(",")
+                if model_id
+            ]
+            if not model_ids:
+                abort(400, description="Missing required query parameter 'model_ids'")
+            if len(model_ids) > MAX_LIMIT:
+                abort(400, description=f"At most {MAX_LIMIT} 'model_ids' per request")
+
+            weights_to_damicus = self.classify_damicus(
+                model_ids=model_ids,
+            )
+            return self._json(weights_to_damicus)
 
         @self._flask.before_request
         def clear_cache():
@@ -228,6 +264,21 @@ class Server(BaseServer):
             connection.queries.get_models(name=name, limit=limit, exact=exact),
         )
 
+    def classify_damicus(self, model_ids=None, limit=None):
+        connection = self.open()
+        models = connection.fetch(model_ids)
+        model_to_damicus = self.system.classify(
+            DamicusClassifier,
+            models=models,
+            connection=connection,
+        )
+
+        results = {}
+        for model_id, damicus in model_to_damicus.items():
+            results[model_id] = str(damicus) if damicus is not None else None
+
+        return json.dumps({"results": results})
+
     def get_runs(self, name=None, limit=None, exact=False):
         """Retrieve runs from the database by name, as a JSON string."""
         connection = self.open()
@@ -241,6 +292,30 @@ class Server(BaseServer):
         return self._serialize(
             connection,
             connection.queries.get_licenses(name=name, limit=limit, exact=exact),
+        )
+
+    def get_uses(self, name=None, limit=None, exact=False):
+        """Retrieve uses from the database by name, as a JSON string."""
+        connection = self.open()
+        return self._serialize(
+            connection,
+            connection.queries.get_uses(name=name, limit=limit, exact=exact),
+        )
+
+    def get_contexts(self, name=None, limit=None, exact=False):
+        """Retrieve contexts from the database by name, as a JSON string."""
+        connection = self.open()
+        return self._serialize(
+            connection,
+            connection.queries.get_contexts(name=name, limit=limit, exact=exact),
+        )
+
+    def get_approvals(self, name=None, limit=None, exact=False):
+        """Retrieve approvals from the database by name, as a JSON string."""
+        connection = self.open()
+        return self._serialize(
+            connection,
+            connection.queries.get_approvals(name=name, limit=limit, exact=exact),
         )
 
     def get_solutions(self, name=None, limit=None, exact=False):

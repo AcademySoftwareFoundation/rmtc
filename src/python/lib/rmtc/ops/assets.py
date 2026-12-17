@@ -39,7 +39,7 @@ the singular form can be treated as basic parameters in a model.
 
 from rmtc.ops.artifacts import Asset, Pod
 from rmtc.system.objects import IN, OUT
-from rmtc.system import URI, RMTCException, DataType
+from rmtc.system import RMTCException, DataType
 from rmtc.ops.tensor import Tensor
 
 
@@ -61,7 +61,7 @@ class Value(Asset, Pod):
         self.tensors[0][0] = value
 
     def get(self):
-        return self.tensors[0][0]
+        return self.tensors[0][0].item()
 
     def structure(self):
         return (((1,), DataType.FLOAT32),)  # always 1
@@ -77,7 +77,7 @@ class Values(Asset, Pod):
         values=None,
         name=None,
         context=None,
-        uri=URI(),
+        uri=None,
         io=None,
         licenses=None,
         dependencies=None,
@@ -109,7 +109,7 @@ class Values(Asset, Pod):
         self.tensors = (Tensor.create_array(values=value),)
 
     def get(self):
-        return list(self.tensors[0])
+        return self.tensors[0].tolist()
 
 
 class Label(Asset, Pod):
@@ -149,7 +149,7 @@ class Labels(Asset, Pod):
         self,
         name=None,
         context=None,
-        uri=URI(),
+        uri=None,
         io=None,
         licenses=None,
         dependencies=None,
@@ -202,7 +202,34 @@ class Text(Labels):
     Text is just a block of labels
     """
 
-    pass
+    def __init__(
+        self,
+        name=None,
+        context=None,
+        uri=None,
+        io=None,
+        licenses=None,
+        dependencies=None,
+        string=None,
+        tensors=None,
+    ):
+        super(Text, self).__init__(
+            uri=uri,
+            name=name,
+            context=context,
+            io=io,
+            licenses=licenses,
+            dependencies=dependencies,
+            tensors=tensors,
+            labels=string.split() if string is not None else [],
+        )
+
+    def get(self):
+        return " ".join(super(Text, self).get())
+
+    def set(self, value):
+        string = value.split() if value is not None else []
+        super(Text, self).set(string)
 
 
 class Image(Asset):
@@ -231,7 +258,7 @@ class Image(Asset):
         self,
         name=None,
         context=None,
-        uri=URI(),
+        uri=None,
         io=None,
         licenses=None,
         dependencies=None,
@@ -258,11 +285,6 @@ class Image(Asset):
             data_type if data_type is not None else DataType.FLOAT32,
         )
         self.add_property("layer_name", str, layer_name)
-
-    @classmethod
-    def category(cls):
-        """Get the entity type name."""
-        return "Image"
 
     @property
     def width(self):
@@ -307,6 +329,38 @@ class Images(Asset):
     - Values are typically 32-bit floating point in range [0.0, 1.0]
     """
 
+    def __init__(
+        self,
+        name=None,
+        context=None,
+        uri=None,
+        io=None,
+        licenses=None,
+        dependencies=None,
+        colorspace=None,
+        data_type=None,
+        layer_name=None,
+        tensors=None,
+    ):
+        """Initialize the Image asset."""
+        super(Images, self).__init__(
+            name=name,
+            context=context,
+            uri=uri,
+            io=io,
+            licenses=licenses,
+            dependencies=dependencies,
+            tensors=tensors,
+        )
+        # Color space ID (applies to R, G, B channels only)
+        self.add_property("colorspace", str, colorspace)
+        self.add_property(
+            "data_type",
+            int,
+            data_type if data_type is not None else DataType.FLOAT32,
+        )
+        self.add_property("layer_name", str, layer_name)
+
     @property
     def channels(self):
         """Get the channel count - generally 4 for RGBA"""
@@ -341,7 +395,7 @@ class Video(Images):
         self,
         name=None,
         context=None,
-        uri=URI(),
+        uri=None,
         io=None,
         licenses=None,
         dependencies=None,
@@ -392,7 +446,7 @@ class Mesh(Asset):
         self,
         name=None,
         context=None,
-        uri=URI(),
+        uri=None,
         io=None,
         licenses=None,
         dependencies=None,
@@ -408,11 +462,6 @@ class Mesh(Asset):
             dependencies=dependencies,
             tensors=tensors,
         )
-
-    @classmethod
-    def category(cls):
-        """Get the entity type name."""
-        return "Mesh"
 
     @property
     def vertices(self):
@@ -441,7 +490,6 @@ class Mesh(Asset):
 
 
 class Structure(Asset):
-
     def __init__(self):
         super(Structure, self).__init__()
         self._members = []
@@ -473,7 +521,7 @@ class Camera(Asset):
         self,
         name=None,
         context=None,
-        uri=URI(),
+        uri=None,
         io=None,
         licenses=None,
         dependencies=None,
@@ -592,7 +640,7 @@ class Skeleton(Asset):
         self,
         name=None,
         context=None,
-        uri=URI(),
+        uri=None,
         io=None,
         licenses=None,
         dependencies=None,
@@ -630,7 +678,7 @@ class Pose(Asset):
         self,
         name=None,
         context=None,
-        uri=URI(),
+        uri=None,
         io=None,
         licenses=None,
         skeleton=None,
@@ -655,12 +703,11 @@ class Pose(Asset):
 
 
 class Poses(Asset):
-
     def __init__(
         self,
         name=None,
         context=None,
-        uri=URI(),
+        uri=None,
         io=None,
         licenses=None,
         skeleton=None,
@@ -693,7 +740,7 @@ class Animation(Poses):
         self,
         name=None,
         context=None,
-        uri=URI(),
+        uri=None,
         io=None,
         licenses=None,
         skeleton=None,
@@ -722,7 +769,7 @@ class Transform(Asset):
         self,
         name=None,
         context=None,
-        uri=URI(),
+        uri=None,
         io=None,
         licenses=None,
         dependencies=None,
@@ -774,5 +821,15 @@ class Transform(Asset):
 
 
 class Cloud(Asset):
-    # TODO: define a point cloud type
-    pass
+    """
+    Simple point cloud - position with RGBA
+    """
+
+    def __len__(self):
+        return self.tensors[0].shape[0]
+
+    def structure(self):
+        return (
+            ((0, 3), DataType.FLOAT32),  # XYZ
+            ((0, 4), DataType.FLOAT32),  # RGBA
+        )

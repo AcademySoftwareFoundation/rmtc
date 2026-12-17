@@ -7,7 +7,6 @@ from rmtc.system import DataType
 
 
 class ConvertAperture(Process):
-
     def __init__(
         self,
         image_width=None,

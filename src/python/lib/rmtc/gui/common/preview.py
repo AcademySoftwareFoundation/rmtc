@@ -9,7 +9,6 @@ from rmtc.ops.assets import Image
 
 
 class AssetPreview(QtWidgets.QWidget):
-
     def __init__(self, rmtc_system, title=None, entities=None, parent=None):
         super(AssetPreview, self).__init__(parent=parent)
         self._system = rmtc_system
@@ -67,7 +66,6 @@ class MeshPreview(AssetPreview):
 
 
 class ImagePreview(AssetPreview):
-
     def __init__(self, rmtc_system, title=None, entities=None, parent=None):
         super(ImagePreview, self).__init__(
             rmtc_system=rmtc_system, title=title, parent=parent
@@ -107,7 +105,6 @@ class ImagePreview(AssetPreview):
 
 
 class DatasetViewer(QtWidgets.QWidget):
-
     def __init__(self, rmtc_system, entities=None, parent=None):
         super(DatasetViewer, self).__init__(parent=parent)
 

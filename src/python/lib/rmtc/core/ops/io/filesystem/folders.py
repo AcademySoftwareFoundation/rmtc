@@ -13,6 +13,9 @@ into the asset list.
 Aggregation should be abstract from their storage. Much like
 assets.
 """
+import os
+
+from blake3 import blake3
 
 from rmtc.ops.artifacts import Asset, Dataset
 from rmtc.system import Type, RMTCException, FileURI
@@ -50,8 +53,8 @@ class FolderIO(IO):
     def get_scheme(self):
         return "file"
 
-    def get_artifact_type(self):
-        return Dataset
+    def get_artifact_types(self):
+        return (Dataset,)
 
     def is_artifact_supported(self, artifact):
         return isinstance(artifact, Dataset)
@@ -75,6 +78,37 @@ class FolderIO(IO):
                     asset.uri = FileURI(path=uri.path / asset.io.create_name(asset))
         return True
 
+    def hash_uri(self, uri, artifact):
+
+        folder = uri.path
+
+        # get list of uris in the directory
+        filenames = []
+        if folder.is_dir():
+            for file in folder.glob("*.*"):
+                if self.asset_io.is_uri_supported(FileURI(path=file)):
+                    filenames.append(file)
+        if len(filenames) == 0:
+            return None
+        filenames.sort()
+        file_uris = []
+        for filename in filenames:
+            file_uri = FileURI(path=filename)
+            file_uris.append(file_uri)
+
+        # hash em
+        hasher = blake3()
+        for file_uri in file_uris:
+            hashed = self.asset_io.hash_uri(file_uri, None)
+            if hashed is None:
+                b3 = blake3()
+                path = str(file_uri.path)
+                if os.path.isfile(path) and os.path.getsize(path) > 0:
+                    b3.update_mmap(path)
+                    hashed = b3.hexdigest()
+            hasher.update(bytes.fromhex(hashed))
+        return hasher.hexdigest()
+
     def read(self, uri, artifact, asset_manager):
 
         dataset = artifact
@@ -84,7 +118,6 @@ class FolderIO(IO):
         dataset.reset()
 
         # get list of files in the directory
-        artifact.assets = []
         filenames = []
 
         if folder.is_dir():
@@ -164,8 +197,8 @@ class CorrelatedFolderIO(IO):
     def get_scheme(self):
         return "file"
 
-    def get_artifact_type(self):
-        return Dataset
+    def get_artifact_types(self):
+        return (Dataset,)
 
     def is_uri_supported(self, uri):
         return uri.scheme == "file"
@@ -223,3 +256,34 @@ class CorrelatedFolderIO(IO):
                     )
                 if asset.is_valid():
                     self.asset_io.write(asset.uri, asset, asset_manager)
+
+    def hash_uri(self, uri, artifact):
+
+        folder = uri.path
+
+        # get list of uris in the directory
+        filenames = []
+        if folder.is_dir():
+            for file in folder.glob("*.*"):
+                if self.asset_io.is_uri_supported(FileURI(path=file)):
+                    filenames.append(file)
+        if len(filenames) == 0:
+            return None
+        filenames.sort()
+        file_uris = []
+        for filename in filenames:
+            file_uri = FileURI(path=filename)
+            file_uris.append(file_uri)
+
+        # hash em
+        hasher = blake3()
+        for file_uri in file_uris:
+            hashed = self.asset_io.hash_uri(file_uri, None)
+            if hashed is None:
+                b3 = blake3()
+                path = str(file_uri.path)
+                if os.path.isfile(path) and os.path.getsize(path) > 0:
+                    b3.update_mmap(path)
+                    hashed = b3.hexdigest()
+            hasher.update(bytes.fromhex(hashed))
+        return hasher.hexdigest()

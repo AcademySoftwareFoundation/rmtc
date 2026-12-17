@@ -2,6 +2,7 @@
 # Copyright Contributors to the RMTC Project
 
 import json
+import os
 import math
 import unittest
 from unittest.mock import patch
@@ -20,7 +21,7 @@ from rmtc.track.entities import (
     Asset,
     Checkpoint,
     License,
-    LicenseStatus,
+    ProvisionStatus,
     Model,
     Party,
     Run,
@@ -123,15 +124,14 @@ class TestJSONSerializer(unittest.TestCase):
         references and a NaN metric. The response envelope is added by the
         Server and checked in TestRestServer (tests/server).
         """
-        # the expected list below is the v1 contract
         self.assertEqual(
             API_VERSION.major,
-            2,
+            3,
             "API_VERSION changed - update the expected wire format in this test",
         )
 
         party = Party(name="Mozilla Foundation")
-        license = self._license(status=LicenseStatus.ACTIVE, parties=[party])
+        license = self._license(status=ProvisionStatus.ACTIVE, parties=[party])
         model = self._model(
             author="Movie Studio",
             licenses=[license],
@@ -150,7 +150,7 @@ class TestJSONSerializer(unittest.TestCase):
             _pin(entity, f"00000000-0000-0000-0000-{index + 1:012d}")
 
         actual = _strict_loads(self._serializer().serialize([party, license, model, run]))
-
+        user = os.environ["USER"]
         time = "2026-01-01T00:00:00+00:00"
         party_ref = {
             "_id": "00000000-0000-0000-0000-000000000001",
@@ -171,15 +171,18 @@ class TestJSONSerializer(unittest.TestCase):
             {
                 **party_ref,
                 "active": True,
-                "context": "",
+                "aliases": [],
+                "author": user,
                 "externals": [],
                 "instantiated_at": time,
             },
             {
                 **license_ref,
                 "active": True,
-                "context": "",
+                "aliases": [],
+                "author": user,
                 "date": time,
+                "excluded_uses": [],
                 "excludes": [],
                 "explicit": False,
                 "externals": [],
@@ -189,8 +192,10 @@ class TestJSONSerializer(unittest.TestCase):
                 "jurisdictions": [],
                 "notes": [],
                 "parties": [party_ref],
+                "permitted_uses": [],
                 "requires": [],
                 "revoked": time,
+                "spdx": "",
                 "start": time,
                 "status": "ACTIVE",
                 "uri": "https://www.apache.org/licenses/LICENSE-2.0.txt",
@@ -199,11 +204,16 @@ class TestJSONSerializer(unittest.TestCase):
             {
                 **model_ref,
                 "active": True,
+                "aliases": [],
                 "ancestors": [],
                 "author": "Movie Studio",
-                "context": "",
+                "context": None,
                 "dependencies": ["torch-2.1.0"],
+                "description": "",                
+                "delivery": "INVALID",
                 "externals": [],
+                "checksum": "",
+                "includes": [],
                 "input_names": [],
                 "input_types": ["rmtc_track.Asset.TrackedAsset-1.0.0"],
                 "instantiated_at": time,
@@ -211,6 +221,8 @@ class TestJSONSerializer(unittest.TestCase):
                 "location": None,
                 "metric": 1.0,
                 "model_id": "",
+                "infrastructure": "UNKNOWN",
+                "includes": [],
                 "origin": None,
                 "output_names": [],
                 "output_types": [],
@@ -225,8 +237,9 @@ class TestJSONSerializer(unittest.TestCase):
                 "_type_name": "rmtc_track.Run.TrackedRun-1.0.0",
                 "name": "Demo Run",
                 "active": True,
+                "aliases": [],
                 "checkpoint": None,
-                "context": "",
+                "author": user,
                 "dataset": None,
                 "epochs": 0,
                 "externals": [],
@@ -240,13 +253,19 @@ class TestJSONSerializer(unittest.TestCase):
                         "_type_name": "rmtc_track.Checkpoint.Checkpoint-1.0.0",
                         "name": "Epoch 1",
                         "active": True,
+                        "aliases": [],
                         "ancestors": [],
-                        "author": "",
-                        "context": "",
+                        "author": user,
+                        "context": None,
+                        "delivery": "INVALID",
                         "dependencies": [],
+                        "description": "",
                         "epoch": 1,
                         "externals": [],
+                        "checksum": "",
+                        "includes": [],
                         "instantiated_at": time,
+                        "infrastructure": "UNKNOWN",
                         "licenses": [],
                         "location": None,
                         "metric": 1.0,
@@ -259,12 +278,13 @@ class TestJSONSerializer(unittest.TestCase):
                         "version": "1.0.0",
                     }
                 ],
-                "result_weights": None,
+                "result_weights": [],
                 "solution": None,
                 "test": None,
                 "uri": "",
                 "validation": None,
                 "version": "1.0.0",
+                "infrastructure": "UNKNOWN",
             },
         ]
 
@@ -308,7 +328,7 @@ class TestJSONSerializer(unittest.TestCase):
     def test_value_encoding(self):
         """ENUM by name, TYPE by type name, URI/DATETIME/VERSION/PACKAGE as strings"""
         date = Datetime("2020-05-01T11:31:46.258000")
-        license = self._license(status=LicenseStatus.REVOKED, date=date)
+        license = self._license(status=ProvisionStatus.REVOKED, date=date)
         model = self._model(
             version=Version("2.3.4"),
             dependencies=[Package("torch-2.1.0")],
@@ -338,12 +358,12 @@ class TestJSONSerializer(unittest.TestCase):
         """Every property type survives serialize -> deserialize"""
         date = Datetime("2020-05-01T11:31:46.258000")
         license = self._round_trip(
-            self._license(status=LicenseStatus.REVOKED, date=date, explicit=True)
+            self._license(status=ProvisionStatus.REVOKED, date=date, explicit=True)
         )
         self.assertIsInstance(license, License)
         self.assertEqual(license.name, "Apache-2.0")  # STRING
         self.assertEqual(license.explicit, True)  # BOOLEAN
-        self.assertEqual(license.status, LicenseStatus.REVOKED)  # ENUM
+        self.assertEqual(license.status, ProvisionStatus.REVOKED)  # ENUM
         self.assertEqual(license.date, date)  # DATETIME
         self.assertEqual(
             str(license.uri), "https://www.apache.org/licenses/LICENSE-2.0.txt"
@@ -419,7 +439,7 @@ class TestJSONSerializer(unittest.TestCase):
 
     def test_stub_filled_in_by_full_entity(self):
         """A stub is filled in, in place, when the full entity arrives later"""
-        license = self._license(status=LicenseStatus.REVOKED)
+        license = self._license(status=ProvisionStatus.REVOKED)
         model = self._model(licenses=[license])
         serializer = self._serializer()
 
@@ -432,7 +452,7 @@ class TestJSONSerializer(unittest.TestCase):
         self.assertEqual(
             str(stub.uri), "https://www.apache.org/licenses/LICENSE-2.0.txt"
         )
-        self.assertEqual(stub.status, LicenseStatus.REVOKED)
+        self.assertEqual(stub.status, ProvisionStatus.REVOKED)
         self.assertFalse(stub.requires_sync())
 
     # lifecycle flags

@@ -140,7 +140,6 @@ class Conductor(QtWidgets.QWidget):
 
 
 class CreateRunDialog(QtWidgets.QDialog):
-
     def __init__(self, solution, rmtc_system, parent=None):
         """
         Interface for submitting training runs for a solution.
@@ -305,7 +304,6 @@ class CreateRunDialog(QtWidgets.QDialog):
 
 
 class SolutionWidget(QtWidgets.QWidget):
-
     def __init__(self, solution, rmtc_system, parent=None):
         """
         Custom Solution widget to be used as an item in a list.

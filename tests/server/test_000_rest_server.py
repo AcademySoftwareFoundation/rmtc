@@ -7,7 +7,7 @@ from unittest.mock import patch
 from flask import Flask
 
 from rmtc.system import URI, Logger
-from rmtc.track.entities import License, LicenseStatus, Model
+from rmtc.track.entities import License, ProvisionStatus, Model
 from rmtc_server.app import MAX_LIMIT, Server
 from rmtc.core.interface.rest.client import API_VERSION, Client
 
@@ -342,7 +342,7 @@ class TestClientServerAgreement(AbstractRMTCTest):
         """get_entities returns the pushed License, rebuilt"""
         rmtc_sys = self.get_system()
         license = rmtc_sys.create_license(
-            License, name="Apache-2.0", status=LicenseStatus.REVOKED
+            License, name="Apache-2.0", status=ProvisionStatus.REVOKED
         )
         rmtc_sys.push()
         with self._forwarding():
@@ -351,7 +351,7 @@ class TestClientServerAgreement(AbstractRMTCTest):
         self.assertEqual(len(results), 1)
         self.assertIsInstance(results[0], License)
         self.assertEqual(results[0].obj_id, license.obj_id)
-        self.assertEqual(results[0].status, LicenseStatus.REVOKED)
+        self.assertEqual(results[0].status, ProvisionStatus.REVOKED)
 
     def test_special_character_name(self):
         """A name with spaces and & survives the Client -> Server round trip"""

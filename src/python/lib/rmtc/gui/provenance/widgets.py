@@ -205,16 +205,15 @@ class Entity(BaseNode):
         as it's typically handled separately in the node interface.
         """
 
-        # create cbs
-        obj_cb = lambda obj: self.update_node()  # pylint: disable=unnecessary-lambda
-        prop_cb = lambda data: self.update_name(data)
-
         # remove listeners
         if self._entity is not None:
-            self._entity.broadcaster.remove(ObjectMessage.PROPERTY_UPDATED, obj_cb)
-            self._entity.broadcaster.remove(EntityMessage.SYNCED, obj_cb)
+            self._entity.broadcaster.remove(
+                ObjectMessage.PROPERTY_UPDATED, self.update_node
+            )
+            self._entity.broadcaster.remove(EntityMessage.SYNCED, self.update_node)
             self._entity.properties["name"].broadcaster.remove(
-                PropertyMessage.UPDATED, prop_cb
+                PropertyMessage.UPDATED,
+                self.update_name,
             )
 
         # assign
@@ -222,10 +221,13 @@ class Entity(BaseNode):
 
         # add listeners
         if self._entity is not None:
-            self._entity.broadcaster.add(ObjectMessage.PROPERTY_UPDATED, obj_cb)
-            self._entity.broadcaster.add(EntityMessage.SYNCED, obj_cb)
+            self._entity.broadcaster.add(
+                ObjectMessage.PROPERTY_UPDATED, self.update_node
+            )
+            self._entity.broadcaster.add(EntityMessage.SYNCED, self.update_node)
             self._entity.properties["name"].broadcaster.add(
-                PropertyMessage.UPDATED, prop_cb
+                PropertyMessage.UPDATED,
+                self.update_name,
             )
 
         # update
@@ -364,7 +366,7 @@ class SignalBox(QtWidgets.QWidget, metaclass=QABCMeta):
 
         # connect
         self._graph.node_selected.connect(self.examine_node)
-        self._graph.node_double_clicked.connect(self.pull)
+        # self._graph.node_double_clicked.connect(self.pull)
         self._expand_action.triggered.connect(self.expand_selection)
         self._layout_action.triggered.connect(self.layout)
         self._report_action.triggered.connect(self.report)
@@ -420,15 +422,10 @@ class SignalBox(QtWidgets.QWidget, metaclass=QABCMeta):
         self.connect_node(node)
         self.expand_node(node, Direction.SOURCES)
         self.expand_node(node, Direction.DERIVATIVES)
-        self.layout()
 
     def _collate_entities(self, node, category=None):
         """
         Recursively collate entities from a node tree structure.
-
-        Traverses a hierarchical node structure and collects entities,
-        optionally filtering by entity type name. The method recursively
-        processes child nodes to build a flat list of entities.
         """
         entities = []
         if category is not None:
@@ -449,11 +446,6 @@ class SignalBox(QtWidgets.QWidget, metaclass=QABCMeta):
     def report(self):
         """
         Generate and display an MD provenance report for selected nodes.
-
-        Creates a detailed provenance report showing the source entities
-        and their relationships for all currently selected nodes. The report
-        is organized by entity type and displayed in a markdown-formatted
-        dialog window.
         """
 
         # build reports
@@ -498,16 +490,7 @@ class SignalBox(QtWidgets.QWidget, metaclass=QABCMeta):
     def layout(self):
         """
         Automatically layout nodes in the graph.
-
-        Applies automatic layout to all nodes in the graph to improve
-        visual organization. If the graph contains cycles, shows an error
-        message instead of attempting layout, as cyclic graphs cannot be
-        automatically arranged.
         """
-        # connect it up
-        for node in self._graph.all_nodes():
-            self.connect_node(node)
-
         if self._has_cycle:
             error_dialog = QtWidgets.QErrorMessage()
             error_dialog.showMessage("Graph has a cycle, cannot auto layout")
@@ -518,10 +501,6 @@ class SignalBox(QtWidgets.QWidget, metaclass=QABCMeta):
     def expand_selection(self):
         """
         Expand all currently selected nodes in both directions.
-
-        Expands all selected nodes by revealing their source entities (upward)
-        and derivative entities (downward). This provides a comprehensive view
-        of the entity relationships for the selected nodes.
         """
         connection = self.get_connection()
         if connection is None:
@@ -530,16 +509,11 @@ class SignalBox(QtWidgets.QWidget, metaclass=QABCMeta):
             node.sync(connection)
             self.expand_node(node, Direction.SOURCES)
             self.expand_node(node, Direction.DERIVATIVES)
-        self.layout()
         connection.close()
 
     def expand(self, node, direction):
         """
         Expand a specific node in the specified direction.
-
-        Expands a single node by revealing related entities in the specified
-        direction. This method is typically called in response to user
-        interaction with expansion buttons on individual nodes.
         """
         connection = self.get_connection()
         if connection is None:
@@ -642,12 +616,9 @@ class SignalBox(QtWidgets.QWidget, metaclass=QABCMeta):
             self._entity_to_node[entity.obj_id] = node
             nodes.append(node)
 
-        # connect it up
-        for node in self._graph.all_nodes():
-            self.connect_node(node)
-
-        # layout new nodes
-        self._graph.auto_layout_nodes(nodes=nodes)
+        # # connect it up
+        # for node in self._graph.all_nodes():
+        #     self.connect_node(node)
 
     def delete_nodes(self, entities, factory):
         """Delete local nodes - BUT DON'T DELETE FROM STORE"""
@@ -676,6 +647,11 @@ class SignalBox(QtWidgets.QWidget, metaclass=QABCMeta):
         # expand sources
         if direction == Direction.SOURCES:
             sources = self._system.trace_sources(entity, recurse=False)
+
+            # HACK: this should happen with the ADDED event, but doesn't
+            entities = [entity for entity, _ in sources[1]]
+            self.create_nodes(entities, self._system.factory)
+
             in_port = node.in_port
             for other_entity, _ in sources[1]:
                 other_node = self.get_node(other_entity)
@@ -685,6 +661,11 @@ class SignalBox(QtWidgets.QWidget, metaclass=QABCMeta):
         # expand derivatives
         if direction == Direction.DERIVATIVES:
             derivatives = self._system.trace_derivatives(entity, recurse=False)
+
+            # HACK: this should happen with the ADDED event, but doesn't
+            entities = [entity for entity, _ in derivatives[1]]
+            self.create_nodes(entities, self._system.factory)
+
             out_port = node.out_port
             for other_entity, _ in derivatives[1]:
                 other_node = self.get_node(other_entity)

@@ -32,19 +32,9 @@ args = parser.parse_args()
 
 if __name__ == '__main__':
 
-    # Query password and user name
-    username = os.environ.get("RMTC_USER")
-    password = os.environ.get("RMTC_PW")
-    credentials = (username, password)
-    if username is None or password is None:
-        dialog = CredentialsDialog(credentials)
-        if dialog.exec_():
-            credentials = dialog.credentials
-
     # setup config
     rmtc_sys = System(
         config = Config(name=args.config),
-        credentials = credentials,
     )
 
     # attempt to open a connection

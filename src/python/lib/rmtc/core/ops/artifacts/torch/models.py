@@ -3,8 +3,8 @@
 
 from rmtc.core.ops.artifacts.torch.weights import TorchWeights
 from rmtc.core.ops.artifacts.torch.checkpoints import TorchCheckpoint
-from rmtc.system import URI, RMTCException, Device
-from rmtc.ops.artifacts import Model
+from rmtc.system import RMTCException, Device
+from rmtc.ops.artifacts import Model, Asset
 
 
 class TorchModel(Model):
@@ -24,7 +24,7 @@ class TorchModel(Model):
         self,
         name=None,
         context=None,
-        uri=URI(),
+        uri=None,
         torch_model=None,
         io=None,
         licenses=None,
@@ -87,7 +87,11 @@ class TorchModel(Model):
         """Set the PyTorch model instance."""
         self._model = value
 
-    def run(self, inputs):
+    def run(
+        self,
+        inputs: list[list[Asset]],  # a batch
+        **kwargs,
+    ) -> list[list[Asset]]:
         """
         Execute model inference on input assets.
         """
@@ -103,6 +107,9 @@ class TorchModel(Model):
         """
         if self._model is None:
             raise RMTCException(f"Invalid model: {self.uri}")
+        if len(weights) != 1:
+            raise RMTCException("Only single weights permitted")
+        weights = weights[0]
         if not weights.is_valid():
             raise RMTCException(f"Invalid weights {weights}")
         if not isinstance(weights, TorchWeights):

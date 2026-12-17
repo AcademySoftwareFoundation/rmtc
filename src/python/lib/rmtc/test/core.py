@@ -8,24 +8,21 @@ from rmtc.ops.infer import Inferer
 
 
 class MockTrainer(Trainer):
-
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.add_property("ran", bool, False)
 
     def run(
         self,
-        tracker,
         run,
-        asset_manager,
         dataset_range,
-    ) -> (float, [Model, Weights, Checkpoint]):
+        rmtc_system,
+    ) -> (float, (Model, [Weights], [Checkpoint])):
         self.ran = True
-        return (0.0, [Model(), Weights(), Checkpoint()])
+        return (0.0, (Model(), [Weights()], [Checkpoint()]))
 
 
 class MockInferer(Inferer):
-
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.add_property("ran", bool, False)
@@ -33,8 +30,8 @@ class MockInferer(Inferer):
     def run(
         self,
         inference,
-        asset_manager,
         input_range,
+        rmtc_system,
     ) -> (float, [Dataset]):
         self.ran = True
         output = inference.inputs.duplicate()

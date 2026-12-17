@@ -19,7 +19,6 @@ from rmtc.ops.artifacts import ModelType
 from rmtc.ops.process import Process
 from rmtc.system.objects import IN
 
-
 MAX_SIGNED_32_INT = (1 << 31) - 1
 
 ignore_warnings = [
@@ -106,14 +105,16 @@ class TorchRegression(Trainer):
 
     def run(
         self,
-        tracker,
         run,
-        asset_manager,
         dataset_range,
-    ):
+        rmtc_system,
+    ):  # -> (float, (Model, [Weights], [Checkpoint])):
         """
         Execute the complete training process with logging and checkpointing.
         """
+
+        asset_manager = rmtc_system.ops.asset_manager
+        tracker = rmtc_system.ops.tracker
 
         # TODO : deal with dataset ranges
         if (dataset_range[1] - dataset_range[0]) != 1:
@@ -385,7 +386,7 @@ class TorchRegression(Trainer):
             raise RMTCException(f"Dataset not empty {dataset}")
 
         # we don't make a model so don't return it
-        return (metric, [None, weights] + checkpoints)
+        return (metric, [None, [weights], checkpoints])
 
     def _update(
         self,

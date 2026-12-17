@@ -263,7 +263,6 @@ def _create_widget(prop, factory, index=0, parent=None):
 
 
 class Expander(QtWidgets.QWidget):
-
     def __init__(self, title, widget, parent=None):
         super(Expander, self).__init__(parent=parent)
 

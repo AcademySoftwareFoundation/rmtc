@@ -51,3 +51,6 @@ __pycache__
 # Ignore sublime files
 *.sublime-project
 *.sublime-workspace
+
+# Ignore .venv files
+.venv/

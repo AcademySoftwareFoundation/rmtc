@@ -42,7 +42,7 @@ class Run(entities.Run, Task):
         uri=None,
         name=None,
         solution=None,
-        context=None,
+        author=None,
         trainer=None,
         model=None,
         dataset=None,
@@ -50,11 +50,12 @@ class Run(entities.Run, Task):
         result_weights=None,
         result_checkpoints=None,
         metric=1.0,
+        infrastructure=None,
     ):
         """Initialize the Run with training components and configuration."""
         super(Run, self).__init__(
             name=name,
-            context=context,
+            author=author,
             model=model,
             dataset=dataset,
             checkpoint=checkpoint,
@@ -63,6 +64,7 @@ class Run(entities.Run, Task):
             solution=solution,
             metric=metric,
             uri=uri,
+            infrastructure=infrastructure,
         )
 
         # members
@@ -88,7 +90,7 @@ class Run(entities.Run, Task):
         self.metric = 1.0
         self.epochs = 0
         self.duration = 0.0
-        self.result_weights = None
+        self.result_weights = []
         self.result_checkpoints = []
 
         # HACK : this always done as a single shot thing
@@ -108,9 +110,8 @@ class Run(entities.Run, Task):
             rmtc_system.ops.tracker.start(self)
             results = self.trainer.run(
                 run=self,
-                asset_manager=rmtc_system.ops.asset_manager,
-                tracker=rmtc_system.ops.tracker,
                 dataset_range=run_range,
+                rmtc_system=rmtc_system,
             )
             rmtc_system.ops.tracker.finish()
 
@@ -121,9 +122,10 @@ class Run(entities.Run, Task):
         if index > 1:
             raise NotImplementedError()
         metric, artifacts = results
-        self.result_model = artifacts[0]
-        self.result_weights = artifacts[1]
-        self.result_checkpoints = artifacts[2:]
+        model, weights, checkpoints = artifacts
+        self.result_model = model
+        self.result_weights = weights
+        self.result_checkpoints = checkpoints
         self.metric = metric
 
     def get_remaining(self):
@@ -290,26 +292,27 @@ class Trainer(Entity, ABC):
 
     def __call__(
         self,
-        tracker,
         run,
-        asset_manager,
         dataset_range,
+        tracker,
+        asset_manager,
+        secrets,
     ):
         return self.run(
-            tracker,
             run,
-            asset_manager,
             dataset_range,
+            tracker,
+            asset_manager,
+            secrets,
         )
 
     @abstractmethod
     def run(
         self,
-        tracker,
         run,
-        asset_manager,
         dataset_range,
-    ) -> (Model, Weights, float, [Checkpoint]):
+        rmtc_system,
+    ) -> (float, (Model, [Weights], [Checkpoint])):
         pass
 
     def do_checkpoint(self, epoch):

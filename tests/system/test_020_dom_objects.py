@@ -47,7 +47,7 @@ class TestDomObjects(AbstractRMTCTest):
         objects = Objects()
         obj = MockDomObject(name="A")
         objects.add([obj])
-        self.assertEqual(objects[obj.obj_id], obj)
+        self.assertEqual(objects[obj.key], obj)
 
     def test_getitem_returns_none_for_unknown_key(self):
         objects = Objects()

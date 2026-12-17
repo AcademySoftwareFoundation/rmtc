@@ -2,7 +2,7 @@
 # Copyright Contributors to the RMTC Project
 
 
-from rmtc.system import URI, Device
+from rmtc.system import Device
 from rmtc.ops.artifacts import Weights
 
 
@@ -23,7 +23,7 @@ class TorchWeights(Weights):
         self,
         name=None,
         version=None,
-        uri=URI(),
+        uri=None,
         context=None,
         model=None,
         licenses=None,

@@ -14,7 +14,6 @@ from rmtc.system import URI
 
 
 class CATBuilder(Builder):
-
     def is_supported(self, artifact):
         if artifact.category() != "Weights":
             return False

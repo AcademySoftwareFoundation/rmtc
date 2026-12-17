@@ -22,6 +22,8 @@ RMTC dependencies are licensed under MIT, Modified BSD, BSD-3-Clause, BSD-2-Clau
 RMTC uses Qt & PySide which fall under a LGPL-v3.0 license with obligations: https://www.qt.io/licensing/open-source-lgpl-obligations.
 To obtain PySide, clone https://github.com/pyside to obtain Qt: https://doc.qt.io/qt-6/get-and-install-qt.html
 
+The Da-M-I-C-Us icons used in the web UI were created by Sheena Duggal for the [VES Technology Committee](https://github.com/ves-tech/AI/tree/main/public/Da-M-I-C-Us/damicus-icons-png) and are licensed under [CC-BY-4.0](src/web/browser/public/licenses/CC-BY-4.0-Damicus.txt).
+
 For more detail, see: [Thirdparty Software](THIRD_PARTY.md) & [LGPL-3.0](LGPL-3.0)
 
 
@@ -67,14 +69,14 @@ _Note_: You can replace `$HOME/.local` in the cmake command above with your inst
 
 This will clone the repo into your code folder, create build info in cmake/build, then copy the Python source, binaries and resources into a given install path. The final shell script source sets up the envvars required to execute. This does not install the third party dependencies listed in [pyproject.toml](pyproject.toml) - see [Dependencies](#dependencies) below for that step.
 
-However, before running, you will need to create a config file for your age installation derived from one of the [example configs](res/config), the RMTC_CONFIG_NAME environment variable points RMTC to the config to use, which you can override as follows:
+However, before running, you will need to create a config file for your age installation derived from one of the [example configs](res/config), the RMTC_CONFIG environment variable points RMTC to the config to use, which you can override as follows:
 
 ```bash
 # csh / tcsh
-setenv RMTC_CONFIG_NAME <config_name>
+setenv RMTC_CONFIG <config_name>
 
 # sh / bash / zsh
-export RMTC_CONFIG_NAME=<config_name>
+export RMTC_CONFIG=<config_name>
 ```
 
 You also need to set `RMTC_MODULES` environment variable to the directory containing the module registry YAML files. A common choice is `./res/modules/`.
@@ -97,7 +99,7 @@ pip install .
 ## Configuration
 You will need an AGE instance running. Store connection credentials are supplied via environment variables rather than the config file (see below).
 
-The below is the minimum config required for a AGE/Tensorboard setup, see the [example configs](res/config) for full reference:
+The below is the minimum config required for an AGE/Tensorboard setup, see the [example configs](res/config) for full reference:
 
 ```yaml
 rmtc_store:
@@ -108,9 +110,26 @@ rmtc_store:
 rmtc_tracker:
   type_name:    rmtc_core.Tracker.TensorBoard-1.0.0
   uri:          <tensorboard run path>
+
+rmtc_secrets:
+  type_name:    rmtc_core.Secrets.EnvironmentSecrets-1.0.0   #where RMTC_USER and RMTC_PW are read from
+
+rmtc_compliance:
+  facility_name:    <your organisation>
+  mode:             APPROVALS      #APPROVALS or LICENSE_ONLY
+  commercial_use:   true
+  registry:         ../compliance/compliance_registry.yaml   #relative to this config file
+  classifiers:
+    - type_name:    rmtc_core.Classifier.Damicus-1.0.0
 ```
 
 `type_name` is required on any subsystem entry - it is resolved to a concrete class via the Factory, see [technical notes](docs/technical/README.md) for how this works. Any items added in here are accessible in Python via the internal Config class dict.
+
+`rmtc_compliance` and `rmtc_secrets` are both required - without them the system stops at start-up with `No compliance config` or `Invalid secrets`.
+
+* `registry` is resolved against the folder holding the config file, so `../compliance/compliance_registry.yaml` is right for the configs in `res/config`. Use an absolute path if your config lives elsewhere.
+* `mode: APPROVALS` checks uses against approvals; `LICENSE_ONLY` checks licenses only.
+* `classifiers` is optional.
 
 RMTC_USER and RMTC_PW environment variables supply the store connection credentials - these are not part of the config file:
 
@@ -151,7 +170,7 @@ You should see `[INFO] Listening at: http://127.0.0.1:9000 (<pid>)`
 The server uses the same environment variables and config as [Configuration](#configuration)
 
 To populate the database so that there is something for the server to serve, you can run one of the examples - [this one, for instance](examples/basics/example_01_simple.py). 
-Since the examples use a demo config by default, you will want to remove this line so that it uses your `RMTC_CONFIG_NAME` environment variable instead:
+Since the examples use a demo config by default, you will want to remove this line so that it uses your `RMTC_CONFIG` environment variable instead:
 ```python
 rmtc_sys            = System(
     config          = Config(), #removed name=demo

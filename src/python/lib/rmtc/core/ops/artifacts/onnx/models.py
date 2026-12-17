@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Contributors to the RMTC Project
 
-from rmtc.system import URI, RMTCException, Device
-from rmtc.ops.artifacts import Model
+from rmtc.system import RMTCException, Device
+from rmtc.ops.artifacts import Model, Asset
 
 
 class ONNXModel(Model):
@@ -14,7 +14,7 @@ class ONNXModel(Model):
         self,
         name=None,
         context=None,
-        uri=URI(),
+        uri=None,
         io=None,
         licenses=None,
         input_names=None,
@@ -101,7 +101,11 @@ class ONNXModel(Model):
     def get_internal_model(self):
         return self._model
 
-    def run(self, inputs):
+    def run(
+        self,
+        inputs: list[list[Asset]],  # a batch
+        **kwargs,
+    ) -> list[list[Asset]]:
         model_input = self.to_input(inputs, self.device)
         model_output = self._model(model_input)
         return self.from_output(model_output, self.device)

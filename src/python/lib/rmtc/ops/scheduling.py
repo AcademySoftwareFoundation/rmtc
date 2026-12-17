@@ -124,12 +124,18 @@ class Scheduler(Object, ABC):
         task=None,
         job=None,
         job_size=None,
+        timeout=None,
+        retries=None,
+        back_off=None,
     ):
         """Initialize the Scheduler with job components."""
         super(Scheduler, self).__init__()
         self.add_property("job", Job, job)
         self.add_property("job_size", int, job_size)
         self.add_property("task", Task, task, member=False)
+        self.add_property("timeout", int, timeout)
+        self.add_property("retries", int, retries)
+        self.add_property("back_off", int, back_off)
         self._sys = rmtc_system
         self._active_time = Datetime()
         if self._sys is None:
@@ -141,7 +147,9 @@ class Scheduler(Object, ABC):
 
     def create_job(self, object_type, **kwargs):
         """Construct a new job."""
-        job = object_type(**kwargs)
+        job = object_type(
+            timeout=self.timeout, retries=self.retries, back_off=self.back_off, **kwargs
+        )
         job.scheduler = self
         self.job = job
         return job
@@ -230,7 +238,6 @@ class Tracker(Object, ABC):
 
 
 class LogTracker(Tracker):
-
     def __init__(self, log):
         self._log = log
 
@@ -275,12 +282,19 @@ class Job(Object, ABC):
         rmtc_system,
         job_id=None,
         job_range=None,
+        timeout=None,
+        retries=None,
+        back_off=None,
     ):
         """Initialize the Job with tracking and scheduling components."""
         super(Job, self).__init__()
         self.add_property("job_id", str, job_id)
         self.add_property("task", Task, task, member=False)
         self.add_property("job_range", [int], job_range)
+        # TODO : make these do something
+        self.add_property("timeout", int, timeout)
+        self.add_property("retries", int, retries)
+        self.add_property("back_off", int, back_off)
         self._sys = rmtc_system
         if self._sys is None:
             raise RMTCException("No system")

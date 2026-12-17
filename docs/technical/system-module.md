@@ -40,7 +40,7 @@ Only classes that are exposed in module definitions are able to be serialised to
 
 System defines a config type which allows a client to specify the store, credentials and various systemic behaviours. 
 
-These are contained in a YAML file that is found by searching the colon-separated paths in the ```RMTC_CONFIGS``` envvar. The ```RMTC_CONFIG_NAME``` envvar then selects which config to load - this is matched against the config's internal ```_name``` field, not the filename. This is useful to allow for testing by creating a config in a testing folder added to ```RMTC_CONFIGS```. 
+These are contained in a YAML file that is found by searching the colon-separated paths in the ```RMTC_CONFIGS``` envvar. The ```RMTC_CONFIG``` envvar then selects which config to load - this is matched against the config's internal ```_name``` field, not the filename. This is useful to allow for testing by creating a config in a testing folder added to ```RMTC_CONFIGS```. 
 
 For example to set up a store:
 

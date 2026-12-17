@@ -10,7 +10,6 @@ from rmtc.track.store import EntityMessage
 
 
 class Log(QtWidgets.QWidget):
-
     def __init__(self, log):
         super(Log, self).__init__()
         self._log = log
@@ -75,7 +74,6 @@ class ObjectType(QtWidgets.QWidget):
 
 
 class Scheduler(QtWidgets.QWidget):
-
     def __init__(self, rmtc_system, parent=None):
         super(Scheduler, self).__init__(parent=parent)
         self._system = rmtc_system
@@ -110,8 +108,8 @@ class Scheduler(QtWidgets.QWidget):
             run = self._system.get_best_run(solution=inference.solution)
             if run is not None:
                 inference.model = run.model
-                if inference.weights is None:
-                    inference.weights = run.result_weights
+                if inference.weights:
+                    inference.weights = [run.result_weights]
         if inference.model is None:
             raise RMTCException("No model defined")
 
@@ -369,7 +367,6 @@ class Publisher(QtWidgets.QWidget):
 
 
 class PublishOptions(QtWidgets.QWidget):
-
     def __init__(self, entities=None, parent=None):
         """
         Publishing options UI to be used within a publisher. This is for asset
@@ -412,7 +409,6 @@ class PublishOptions(QtWidgets.QWidget):
 
 
 class ObjectPropertyEditor(QtWidgets.QWidget):
-
     def __init__(self, rmtc_system, obj=None):
         super(ObjectPropertyEditor, self).__init__()
 
@@ -561,7 +557,7 @@ class EntitySearch(QtWidgets.QWidget):
         if category != "Any":
             entities = self._system.get_entities(
                 pattern,
-                category=category,
+                categories=[category],
                 exact=self._entity_exact.isChecked(),
                 sync=self._entity_sync.isChecked(),
             )
@@ -577,7 +573,6 @@ class EntitySearch(QtWidgets.QWidget):
 
 
 class DeviceEditor(QtWidgets.QWidget):
-
     def __init__(self, system):
         super(DeviceEditor, self).__init__()
         self._system = system
@@ -594,7 +589,6 @@ class DeviceEditor(QtWidgets.QWidget):
 
 
 class Toolbar(QtWidgets.QToolBar):
-
     def __init__(self, system):
         super(Toolbar, self).__init__("RMTC")
         self._system = system

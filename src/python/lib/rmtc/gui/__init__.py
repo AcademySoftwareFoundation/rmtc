@@ -28,7 +28,6 @@ from rmtc.gui.common.preview import (
 
 
 class GUI:
-
     def __init__(
         self,
         rmtc_system,

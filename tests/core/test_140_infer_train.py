@@ -11,10 +11,10 @@ import rmtc.ops.assets as assets
 import rmtc.ops.process as process
 import rmtc.core.ops.artifacts.torch.models as torch_models
 import rmtc.core.ops.io.filesystem.folders as folder_io
-import rmtc.core.ops.io.filesystem.json as structured_io
+import rmtc.core.ops.io.text.values as structured_io
 import rmtc.core.ops.io.torch.models as model_io
 import rmtc.core.ops.train.torch.trainers as torch_trainers
-from rmtc.core.ops.infer.simple import inferers
+from rmtc.core.ops.infer.local import inferers
 
 from rmtc.system import DataType, Device, FileURI
 from rmtc.core.ops.process.torch.packagers.tensor import BatchedTorchTensor
@@ -204,8 +204,8 @@ class TestInferTrain(AbstractRMTCTest):
         # check the weights were built
         asset_manager = rmtc_sys.ops.asset_manager
         self.assertTrue(run.is_complete())
-        self.assertIsNotNone(run.result_weights)
-        weights_uri = asset_manager.resolve([run.result_weights.uri])
+        self.assertNotEqual(run.result_weights, [])
+        weights_uri = asset_manager.resolve([run.result_weights[0].uri])
         self.assertTrue(asset_manager.exists(weights_uri))
         self.assertFalse(math.isnan(run.metric))
 

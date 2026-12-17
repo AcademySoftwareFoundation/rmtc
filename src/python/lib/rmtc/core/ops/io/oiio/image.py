@@ -46,11 +46,10 @@ class EXR(IO):
     def __init__(
         self,
         name=None,
-        context=None,
         subimage_names=None,
     ):
         """Initialize the IO"""
-        super(EXR, self).__init__(name=name, context=context)
+        super(EXR, self).__init__(name=name)
         self.add_property("subimage_names", [str], subimage_names, direction=OUT)
 
     def create_name(self, artifact):
@@ -59,8 +58,8 @@ class EXR(IO):
     def get_scheme(self):
         return "file"
 
-    def get_artifact_type(self):
-        return Image
+    def get_artifact_types(self):
+        return (Image,)
 
     def is_uri_supported(self, uri):
         """Check if URI points to a valid .exr file.
@@ -176,8 +175,8 @@ class OIIOBase(IO):
     def get_scheme(self):
         return "file"
 
-    def get_artifact_type(self):
-        return Image
+    def get_artifact_types(self):
+        return (Image,)
 
     def read(self, uri, artifact, asset_manager):
         buffer = oiio.ImageBuf(str(uri.path))

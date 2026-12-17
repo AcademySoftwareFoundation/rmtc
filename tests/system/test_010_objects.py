@@ -5,8 +5,9 @@ import datetime
 import enum
 
 import rmtc
-from rmtc.system.objects import Object, Data, PropertyMessage, Immutable
-from rmtc.system import Datetime, Version, Type, URI, TypeName, RMTCException
+from rmtc.system.objects import Object, Data, ObjectMessage, PropertyMessage, Immutable
+from rmtc.system import Broadcaster, Datetime, Version, Type, URI, TypeName, RMTCException
+from rmtc.track.store import EntityMessage
 import datetime
 import enum
 
@@ -64,6 +65,52 @@ class TestObjects(AbstractRMTCTest):
         self.assertFalse(obj._updated)
         obj.number = 10
         self.assertTrue(obj._updated)
+
+    def test_broadcaster_message_types_do_not_clash(self):
+        """Messages from different enums with equal values are separate"""
+        self.assertEqual(
+            int(EntityMessage.SYNCED), int(ObjectMessage.PROPERTY_ACCESSED)
+        )
+        broadcaster = Broadcaster()
+        synced, accessed = [], []
+        broadcaster.add(EntityMessage.SYNCED, synced.append)
+        broadcaster.add(ObjectMessage.PROPERTY_ACCESSED, accessed.append)
+
+        broadcaster(ObjectMessage.PROPERTY_ACCESSED, "a")
+        self.assertEqual((synced, accessed), ([], ["a"]))
+        broadcaster(EntityMessage.SYNCED, "s")
+        self.assertEqual((synced, accessed), (["s"], ["a"]))
+
+    def test_broadcaster_remove_and_clear(self):
+        """Remove and clear only affect the listeners of the same message type"""
+        broadcaster = Broadcaster()
+        synced, accessed = [], []
+        broadcaster.add(EntityMessage.SYNCED, synced.append)
+        broadcaster.add(ObjectMessage.PROPERTY_ACCESSED, accessed.append)
+
+        broadcaster.remove(ObjectMessage.PROPERTY_ACCESSED, synced.append)
+        broadcaster(EntityMessage.SYNCED, "s")
+        self.assertEqual(synced, ["s"])
+
+        broadcaster.clear(EntityMessage.SYNCED)
+        broadcaster(EntityMessage.SYNCED, "s")
+        broadcaster(ObjectMessage.PROPERTY_ACCESSED, "a")
+        self.assertEqual((synced, accessed), (["s"], ["a"]))
+
+        broadcaster.remove(EntityMessage.REQUIRES_SYNC, synced.append)
+        broadcaster.clear(EntityMessage.REQUIRES_SYNC)
+
+    def test_entity_message_listener_not_fired_by_property_access(self):
+        """A SYNCED listener that reads a property must not recurse"""
+        obj = Object(name="test")
+        names = []
+        obj.broadcaster.add(EntityMessage.SYNCED, lambda data: names.append(obj.name))
+
+        self.assertEqual(obj.name, "test")
+        self.assertEqual(names, [])
+
+        obj.broadcaster(EntityMessage.SYNCED, obj)
+        self.assertEqual(names, ["test"])
 
     def test_array_notification(self):
         """Do all array mutation accessors broadcast UPDATED"""

@@ -165,7 +165,6 @@ class TrainTrack(QtWidgets.QWidget):
 
 
 class MetricLabel(QtWidgets.QLabel):
-
     def __init__(self, metric=None, parent=None):
         """
         Color coded label for displaying a model's metric during training.
@@ -242,7 +241,6 @@ class TaskStatusWidget(QtWidgets.QWidget):
 
 
 class TaskWidget(QtWidgets.QWidget):
-
     def __init__(self, task, rmtc_system, parent=None):
         """
         Run widget to be used as an item in a list.

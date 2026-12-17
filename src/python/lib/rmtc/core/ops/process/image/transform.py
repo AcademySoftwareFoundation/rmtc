@@ -152,7 +152,6 @@ class Translate(Process):
 
 
 class Pad(Process):
-
     def __init__(
         self,
         width=None,
@@ -189,7 +188,6 @@ class Pad(Process):
 
 
 class Align(Process):
-
     def __init__(
         self,
         width_boundary=1,

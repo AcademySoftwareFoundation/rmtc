@@ -389,7 +389,8 @@ class FileURI(URI):
 
 
 class Criteria(enum.IntEnum):
-    INVALID = 0  # invalid
+
+    INVALID = 0
     EXACT = 1  # ==
     LATER = 2  # >
     EARLIER = 3  # <
@@ -483,8 +484,18 @@ class Package:
 
 class Mode(enum.IntEnum):
 
-    PRODUCTION = 0  # standard mode - no deletes allowed
-    TESTING = 1  # can delete, can be cleared - DANGER-DANGER
+    INVALID = 0
+    PRODUCTION = 1  # standard mode - no deletes allowed
+    TESTING = 2  # can delete, can be cleared - DANGER-DANGER
+
+    def __str__(self):
+        return self.name.upper()
+
+
+class ComplianceMode(enum.IntEnum):
+
+    APPROVALS = 0
+    LICENSE_ONLY = 1
 
     def __str__(self):
         return self.name.upper()
@@ -492,20 +503,39 @@ class Mode(enum.IntEnum):
 
 class Device(enum.IntEnum):
     """
-    Enumeration for individual processing contexts in RMTC operations.
+    Enumeration for local processing contexts in RMTC operations.
     Somewhat ambiguous - does not make a difference between vendor devices
     RMTC will attempt to take the context and map to what it can at the time
     Distributed compute is not modelled explicitly.
     """
 
     INVALID = 0
-    CPU = 1  # Fallback
-    GPU = 2  # CUDA generally
-    TPU = 3  # Dedicated AI ASIC
-    QPU = 4  # Quantum
-    DNA = 5  # Encoded biocomputing
-    REM = 6  # Remote - something else
-    ALL = 100  # Any compute context
+    ANY = 1  # Can be anything
+    CPU = 2  # Fallback
+    GPU = 3  # CUDA generally
+    TPU = 4  # Dedicated AI ASIC
+    QPU = 5  # Quantum
+    DNA = 6  # Encoded biocomputing
+
+    def __str__(self):
+        return self.name.upper()
+
+
+class Infrastructure(enum.IntEnum):
+    """
+    Where an artifact is ran or hosted.
+    Effectively where the above 'device' resides in relation
+    to the user.
+    Local to Remote Multi (inclusive) are tiered
+    """
+
+    INVALID = 0
+    UNKNOWN = 1
+    LOCAL = 2  # your machine
+    ONPREM = 3  # your facility infrastructure (edge)
+    REMOTE_SINGLE = 4  # someone elses remote (cloud) infrastructure, single tenant
+    REMOTE_MULTI = 5  # someone elses remote (cloud) infrastructure, multi tenant
+    MIXED = 6  # various
 
     def __str__(self):
         return self.name.upper()
@@ -514,15 +544,20 @@ class Device(enum.IntEnum):
 class RMTCException(Exception):
     """
     Base exception class for RMTC system errors.
-
-    The RMTCException class provides a common base for all exceptions
-    raised within the RMTC system. It extends the standard Exception
-    class with optional cause information for better error tracking.
+    This error is uncreoverable
     """
 
     def __init__(self, cause=""):
         """Initialize the exception with optional cause description."""
         super(RMTCException, self).__init__(cause)
+
+
+class RMTCSoftException(RMTCException):
+    """
+    This error is recoverable
+    """
+
+    pass
 
 
 class LogLevel(enum.IntEnum):
@@ -539,11 +574,12 @@ class LogLevel(enum.IntEnum):
 
 class LogMessage(enum.IntEnum):
 
-    POSTED = 0
-    ERROR = 1
-    WARNING = 2
-    INFO = 3
-    DEBUG = 4
+    INVALID = 0
+    POSTED = 1
+    ERROR = 2
+    WARNING = 3
+    INFO = 4
+    DEBUG = 5
 
 
 class Logger:
@@ -601,7 +637,6 @@ class Logger:
 
 
 class Inhibitor:
-
     def __init__(self, broadcaster):
         self._broadcaster = broadcaster
         self._enabled = broadcaster._enabled
@@ -616,37 +651,61 @@ class Inhibitor:
 
 
 class Broadcaster:
-
     def __init__(self):
-        self._listeners = {}
+        self._message_listeners = {}
         self._enabled = True
 
     def add(self, message, listener):
-        if message not in self._listeners:
-            self._listeners[message] = set()
-        self._listeners[message].add(listener)
+        if type(message) not in self._message_listeners:
+            self._message_listeners[type(message)] = {}
+        listeners = self._message_listeners[type(message)]
+        if message not in listeners:
+            listeners[message] = set()
+            self._message_listeners[type(message)] = listeners
+        listeners[message].add(listener)
 
     def remove(self, message, listener):
-        if message in self._listeners:
-            if listener in self._listeners[message]:
-                self._listeners[message].remove(listener)
+        if type(message) in self._message_listeners:
+            listeners = self._message_listeners[type(message)]
+            if message in listeners:
+                if listener in listeners[message]:
+                    listeners[message].remove(listener)
 
     def clear(self, message):
-        if message in self._listeners:
-            self._listeners[message] = set()
+        if type(message) in self._message_listeners:
+            listeners = self._message_listeners[type(message)]
+            if message in listeners:
+                listeners[message] = set()
+
+    @property
+    def enabled(self):
+        return self._enabled
+
+    @enabled.setter
+    def enabled(self, value):
+        self._enabled = value
 
     def _set_enabled(self, enable):
         self._enabled = enable
 
     def __call__(self, message, data=None):
         # TODO : use queue here
+
+        # disabled
         if not self._enabled:
             return
-        if message not in self._listeners:
+
+        # no listener for this type of message
+        if type(message) not in self._message_listeners:
+            return
+
+        # get the specific listener in this message
+        listeners = self._message_listeners[type(message)]
+        if message not in listeners:
             return
 
         # iterate over a copy for safety
-        for listener in list(self._listeners[message]):
+        for listener in list(listeners[message]):
             listener(data)
 
 
@@ -668,7 +727,7 @@ class Config:
     """
 
     CONFIG_PATH_ENV_VAR = "RMTC_CONFIGS"
-    CONFIG_NAME_ENV_VAR = "RMTC_CONFIG_NAME"
+    CONFIG_NAME_ENV_VAR = "RMTC_CONFIG"
     CONFIG_FILE_EXTENSIONS = [".yml", ".yaml"]
     RMTC_CONFIG_TYPE = "config"
     MIN_VERSION = "1.0.0"
@@ -686,7 +745,7 @@ class Config:
         if path is None:
             path = self._find_config(name=name)
         if path is not None:
-            self._load_config(path=path)
+            self._load_config(path=Path(path))
 
     def __str__(self):
         return f"{self._config_path}, overrides: {self._overrides}"
@@ -824,6 +883,104 @@ class Config:
         return copy.deepcopy(self._entries)
 
 
+class ComplianceSettings:
+    """
+    System level settings for compliance related operations like classification
+    and compliance checks
+    """
+
+    def __init__(
+        self,
+        mode=None,
+        commercial_use=None,
+        facility_name=None,
+        registry=None,
+    ):
+        self._mode = mode
+        self._commercial_use = commercial_use
+        self._facility_name = facility_name
+        self._registry = registry
+
+    @classmethod
+    def from_config(cls, compliance_config, config_dir):
+        registry_path = Path(compliance_config["registry"])
+        if not registry_path.is_absolute():
+            if not config_dir:
+                raise RMTCException(
+                    f"Cannot resolve compliance registry path '{registry_path}': "
+                    "config was not loaded from the file"
+                )
+            registry_path = Path(config_dir) / registry_path
+        return cls(
+            mode=ComplianceMode[compliance_config["mode"]],
+            commercial_use=compliance_config["commercial_use"],
+            facility_name=compliance_config["facility_name"],
+            registry=ComplianceRegistry(registry_path.resolve()),
+        )
+
+    @property
+    def mode(self):
+        return self._mode
+
+    @property
+    def commercial_use(self):
+        return self._commercial_use
+
+    @property
+    def registry(self):
+        return self._registry
+
+    @property
+    def facility_name(self):
+        return self._facility_name
+
+
+class ComplianceRegistry:
+    """
+    A registry of default names for rights and licenses that are needed in order to
+    perform compliance checks and classification
+    """
+
+    TYPE = "compliance"
+    MIN_VERSION = "1.0.0"
+
+    def __init__(self, path, log=None):
+        self.log = log
+        self._path = path
+        self._compliance_names = self._get_compliance_names(self._path)
+
+    def _get_compliance_names(self, path):
+        compliance_names = {}
+        # TODO: Check that all the required rights are specified in the config
+        with open(path, encoding="utf8") as stream:
+            parsed_yaml = yaml.safe_load(stream)
+            if parsed_yaml.get("_type") != self.TYPE:
+                raise RMTCException(
+                    f"Invalid Rights config at {path}, must be of" f"type '{self.TYPE}'"
+                )
+            config_version = parsed_yaml.get("_version")
+            if Version(config_version) < Version(self.MIN_VERSION):
+                raise RMTCException(
+                    f"Invalid Rights config at {path}, version"
+                    f"{config_version} must be at or greater than {self.MIN_VERSION}"
+                )
+            for category, value in parsed_yaml.items():
+                if category.startswith("_"):
+                    continue
+                compliance_names[category] = value
+
+        return compliance_names
+
+    def get_license(self, name):
+        return self._compliance_names["License"][name]
+
+    def get_right(self, name):
+        return self._compliance_names["Right"][name]
+
+    def get_use(self, name):
+        return self._compliance_names["Use"][name]
+
+
 class Type:
     """
     Dynamic type representation with lazy loading capabilities.
@@ -851,6 +1008,10 @@ class Type:
     @property
     def base_class(self):
         return self._base_class
+
+    @property
+    def name(self):
+        return self._type_class.__name__
 
     @property
     def type_name(self):
@@ -911,15 +1072,14 @@ class Type:
             return f"{self._type_class.__name__}"
         return ""
 
-    def __call__(self):
+    def __call__(self, **kwargs):
         """Create an instance of the wrapped type."""
         if self._type_class is None:
             raise RMTCException("Can't construct an unresolved Type")
-        return self._type_class()
+        return self._type_class(**kwargs)
 
 
 class TypeName:
-
     def __init__(
         self, string=None, module=None, category=None, version=None, name=None
     ):
@@ -1213,7 +1373,7 @@ class Factory:
             importlib.invalidate_caches()
             class_obj = getattr(module, class_name)
         except Exception as e:  # pylint: disable=broad-exception-caught
-            self._log.error(f"Cannot import: '{class_path}' - {e}")
+            self._log.warning(f"Cannot import: '{class_path}' - {e}")
 
         return class_obj
 
@@ -1415,3 +1575,23 @@ class Serializer(ABC):
         - Restore object relationships and references
         - Add the reconstructed entities to the objects lookup
         """
+
+
+class Secrets(ABC):
+    """
+    Class to represent secrets data - passwords, API keys etc
+    """
+
+    @abstractmethod
+    def get_secret(self, name):
+        """
+        Return a named secret value
+        """
+        raise NotImplementedError()
+
+    @abstractmethod
+    def set_secret(self, name, value):
+        """
+        Assign a named secret to a value
+        """
+        raise NotImplementedError()

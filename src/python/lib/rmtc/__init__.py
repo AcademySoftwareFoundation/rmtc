@@ -17,6 +17,7 @@ from rmtc.system import (
     Version,
     TypeName,
     RMTCException,
+    ComplianceSettings,
 )
 from rmtc.system.objects import Object
 from rmtc.ops.pipeline import Pipeline
@@ -49,9 +50,11 @@ class System(Client):
         watermarkers=None,
         env_manager=None,
         factory=None,
+        secrets=None,
         pipelines=None,
-        credentials=None,
         filters=None,
+        compliance_settings=None,
+        classifiers=None,
         party=None,
         jurisdiction=None,
     ):
@@ -77,7 +80,7 @@ class System(Client):
                 log.set_level(level)
         self._log = log
 
-        # log now
+        # Log now
         log.info(f"Loaded config {self._config.path}")
 
         # Create a factory - key
@@ -91,11 +94,39 @@ class System(Client):
         if system_config:
             self._mode = Mode[system_config["mode"]]
 
-        # Get password and username for env if not passed in
-        if credentials is None:
-            credentials = (os.getenv("RMTC_USER"), os.getenv("RMTC_PW"))
-        if credentials[0] is None or credentials[1] is None:
-            raise RMTCException("No credentials")
+        # Initialize compliance settings
+        if compliance_settings is None:
+            compliance_config = config["rmtc_compliance"]
+            if not compliance_config:
+                raise RMTCException("No compliance config")
+            config_dir = self._config.path.parent if self._config else None
+            compliance_settings = ComplianceSettings.from_config(
+                compliance_config,
+                config_dir,
+            )
+        self._compliance_settings = compliance_settings
+
+        # Set up compliance classifiers
+        if classifiers is None:
+            classifiers = []
+            classifier_configs = config["rmtc_compliance"].get("classifiers") or []
+            for classifier_config in classifier_configs:
+                classifier = self._construct(
+                    classifier_config,
+                    compliance_settings=compliance_settings,
+                    log=log,
+                )
+                if classifier is not None:
+                    classifiers.append(classifier)
+        self._classifiers = classifiers
+
+        # Get secrets system
+        if secrets is None and config["rmtc_secrets"]:
+            secrets_config = config["rmtc_secrets"]
+            secrets = self._construct(
+                secrets_config,
+            )
+        self._secrets = secrets
 
         # JIT sync
         if jit is None and config["rmtc_jit"]:
@@ -210,11 +241,13 @@ class System(Client):
             watermarkers=watermarkers,
             tracer=tracer,
             objects=objects,
-            credentials=credentials,
+            secrets=secrets,
             log=log,
             factory=factory,
             filters=filters,
             party=party,
+            compliance_settings=compliance_settings,
+            classifiers=classifiers,
             jurisdiction=jurisdiction,
         )
 
@@ -260,6 +293,10 @@ class System(Client):
             self._log.warning(f"Failed to construct {args['type_name']}\n{e}")
         return None
 
+    def get_secret(self, secret_id):
+        # return a secret - requires implementation
+        raise NotImplementedError()
+
     @property
     def ops(self):
         return self._ops
@@ -275,6 +312,10 @@ class System(Client):
     @property
     def objects(self):
         return self._objects
+
+    @property
+    def secrets(self):
+        return self._secrets
 
     @property
     def factory(self):
@@ -379,6 +420,7 @@ class System(Client):
     def get_models(
         self,
         name=None,
+        model_id=None,
         model_license=None,
         sync=True,
         exact=True,
@@ -390,6 +432,7 @@ class System(Client):
     ):
         return self._track.get_models(
             name=name,
+            model_id=model_id,
             model_license=model_license,
             sync=sync,
             exact=exact,
@@ -419,6 +462,64 @@ class System(Client):
             instantiated_after=instantiated_after,
             instantiated_before=instantiated_before,
             latest=latest,
+            limit=limit,
+        )
+
+    def get_approvals(
+        self,
+        name=None,
+        context=None,
+        sync=True,
+        exact=True,
+        version=None,
+        instantiated_after=None,
+        instantiated_before=None,
+        latest=False,
+        limit=None,
+    ):
+        return self._track.get_approvals(
+            name=name,
+            context=context,
+            sync=sync,
+            exact=exact,
+            version=version,
+            instantiated_after=instantiated_after,
+            instantiated_before=instantiated_before,
+            latest=latest,
+            limit=limit,
+        )
+
+    def get_uses(
+        self,
+        name=None,
+        sync=True,
+        exact=True,
+        limit=None,
+    ):
+        return self._track.get_uses(
+            name=name,
+            sync=sync,
+            exact=exact,
+            limit=limit,
+        )
+
+    def get_approved_uses(self, artifact, context=None):
+        return self._track.get_approved_uses(
+            artifact=artifact,
+            context=context,
+        )
+
+    def get_contexts(
+        self,
+        string=None,
+        sync=True,
+        exact=True,
+        limit=None,
+    ):
+        return self._track.get_contexts(
+            string=string,
+            sync=sync,
+            exact=exact,
             limit=limit,
         )
 
@@ -575,6 +676,28 @@ class System(Client):
             latest=latest,
         )
 
+    def get_artifact(
+        self,
+        uri,
+        categories=None,
+    ):
+        return self._track.get_artifact(
+            uri=uri,
+            categories=categories,
+        )
+
+    def get_artifacts(
+        self,
+        uris,
+        categories=None,
+        limit=None,
+    ):
+        return self._track.get_artifacts(
+            uris=uris,
+            categories=categories,
+            limit=limit,
+        )
+
     def get_descendents(self, entities, sync=True):
         return self._track.get_descendents(
             entities=entities,
@@ -633,6 +756,15 @@ class System(Client):
 
     def create_jurisdiction(self, name):
         return self._track.create_jurisdiction(name=name)
+
+    def create_approval(self, name, **kwargs):
+        return self._track.create_approval(name=name, **kwargs)
+
+    def create_use(self, name, **kwargs):
+        return self._track.create_use(name=name, **kwargs)
+
+    def create_context(self, name, **kwargs):
+        return self._track.create_context(name=name, **kwargs)
 
     def create_session(self, object_type=None, **kwargs):
         return self._track.create_session(object_type=object_type, **kwargs)
@@ -778,4 +910,53 @@ class System(Client):
         return self._track.trace_derivatives(
             entity=entity,
             recurse=recurse,
+        )
+
+    # approvals and compliance
+
+    def classify(
+        self,
+        classifier_cls,
+        weights_list=None,
+        approval=None,
+        models=None,
+        connection=None,
+    ):
+        # Given models, trace their sources
+        return self._track.classify(
+            classifier_cls,
+            weights_list=weights_list,
+            approval=approval,
+            models=models,
+            connection=connection,
+        )
+
+    def is_approved(
+        self,
+        artifacts=None,
+        uses=None,
+        rights=None,
+        context=None,
+        infrastructure=None,
+        delivery=None,
+        jurisdiction=None,
+    ):
+        return self._track.is_approved(
+            artifacts=artifacts,
+            uses=uses,
+            rights=rights,
+            context=context,
+            infrastructure=infrastructure,
+            delivery=delivery,
+            jurisdiction=jurisdiction,
+        )
+
+    def is_compliant(
+        self,
+        artifacts=None,
+        rights=None,
+    ):
+        return self._track.is_compliant(
+            artifacts=artifacts,
+            rights=rights,
         )

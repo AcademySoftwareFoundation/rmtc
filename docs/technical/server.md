@@ -32,7 +32,7 @@ Each worker calls `create_app()` itself, building its own `System` and store con
 
 ## Environment Variables
 
-The server uses a custom `RMTC_SERVER_CONFIG` environment variable to avoid any kind of overwrites between conflicting packages. It also falls back to `RMTC_CONFIG_NAME`.
+The server uses a custom `RMTC_SERVER_CONFIG` environment variable to avoid any kind of overwrites between conflicting packages. It also falls back to `RMTC_CONFIG`.
 
 It also uses a `RMTC_CORS_ORIGIN` environment variable to set the `Access-Control-Allow-Origin` HTTP header. This is only needed for cross-origin clients.
 

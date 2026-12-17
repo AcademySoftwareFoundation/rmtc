@@ -15,7 +15,7 @@ from rmtc.core.system.serializers.json import JSONSerializer
 # Version of the REST API format. The major version should be incremented
 # whenever anything that may break a client (eg. route conventions or
 # JSON encoding formats) change.
-API_VERSION = Version("2.0.0")
+API_VERSION = Version("3.1.0")
 
 
 class Client(Interface):

@@ -8,7 +8,6 @@ from rmtc.system import RMTCException, Version, FileURI
 
 
 class DiskPublisher(Publisher):
-
     def __init__(
         self,
         log,

@@ -441,6 +441,7 @@ class Junction(QtWidgets.QWidget, metaclass=QABCMeta):
         self._publish_action.triggered.connect(self.publish)
         self._execute_action.triggered.connect(self.execute)
         self._graph.node_double_clicked.connect(self.pull)
+        # self._graph.node_double_clicked.connect(self.open)
         self._build_action.triggered.connect(self.build)
 
         # add to widget
@@ -476,6 +477,14 @@ class Junction(QtWidgets.QWidget, metaclass=QABCMeta):
         """Examine a node by adding it to the properties panel."""
         if node is not None:
             self.examine_request.emit([node.entity])
+
+    def open(self, node):
+        # HACK: quick and dirty file open
+        entity = node.entity
+        uri = self._system.ops.asset_manager.resolve([entity.uri])[0]
+        if uri.scheme == "file":
+            url = QtCore.QUrl.fromLocalFile(str(uri.path))
+            QtGui.QDesktopServices.openUrl(url)
 
     def publish(self):
         """Call publish on the selected nodes"""

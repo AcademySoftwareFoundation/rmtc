@@ -81,6 +81,11 @@ class AGEConnection(CypherConnection):
         with self._connection.cursor() as cursor:
             try:
                 cursor.execute(prepare_query)
+            except Exception as ex:  # pylint: disable=broad-exception-caught
+                raise RMTCException(
+                    f"Prep query run failed:\n{ex}\n{age_query}"
+                ) from ex
+            try:
                 if kwargs:
                     execute_query = f"EXECUTE {query_name}(%s)"
                     cursor.execute(execute_query, [json.dumps(kwargs)])
@@ -92,10 +97,11 @@ class AGEConnection(CypherConnection):
                     for key, value in zip(keys, values):
                         entry[key] = value
                     entries.append(entry)
+            except Exception as ex:  # pylint: disable=broad-exception-caught
+                raise RMTCException(f"Run query failed:\n{ex}\n{age_query}") from ex
+            finally:
                 deallocate_query = f"DEALLOCATE {query_name}"
                 cursor.execute(deallocate_query)
-            except Exception as ex:  # pylint: disable=broad-exception-caught
-                raise RMTCException(f"Invalid query:\n{age_query}") from ex
         self.store.log.debug(entries)
 
         return entries
@@ -108,7 +114,7 @@ class AGEConnection(CypherConnection):
             self._connection.commit()
         except Exception as ex:  # pylint: disable=broad-exception-caught
             self._connection.rollback()
-            raise RMTCException(f"Invalid query:\n{query}") from ex
+            raise RMTCException(f"Invalid write query:\n{ex}\n{query}") from ex
         return result
 
     def read_query(self, query, **kwargs):
@@ -117,7 +123,7 @@ class AGEConnection(CypherConnection):
         try:
             result = self._run_query(query, query_name=None, **kwargs)
         except Exception as ex:  # pylint: disable=broad-exception-caught
-            raise RMTCException(f"Invalid query:\n{query}") from ex
+            raise RMTCException(f"Invalid read query:\n{ex}\n{query}") from ex
         return result
 
     def close(self):

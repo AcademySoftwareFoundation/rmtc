@@ -6,7 +6,14 @@ import rmtc.core.track.entities.licenses.commercial as commercial_licenses
 import rmtc.track
 from rmtc.system import URI, Datetime
 from rmtc.ops.scheduling import Status
-from rmtc.track.entities import Party, Jurisdiction
+from rmtc.track.entities import (
+    Party, 
+    Jurisdiction, 
+    Infrastructure,
+    DeliveryLevel,
+)
+from rmtc.core.ops.artifacts.torch.models import TorchModel
+from rmtc.core.track.classifiers.damicus import DamicusClassifier
 
 from abstract_rmtc_test import AbstractRMTCTest
 
@@ -300,3 +307,133 @@ class TestTracking(AbstractRMTCTest):
         apache_license_ids = db.queries.get_licenses("Apache-1.0")
         self.assertNotEqual(apache_license_ids, [])
         db.close()
+
+    def test_get_artifacts(self):
+        """
+        Search for artifacts using the URI
+        """
+        rmtc_sys = self.get_system()
+        dataset_uri = URI("file://localhost/artifact_dataset.csv")
+        model_uri = URI("file://localhost/artifact_model.pth")
+        rmtc_sys.add_entities(
+            [
+                rmtc.track.entities.Dataset(name="Artifact Dataset", uri=dataset_uri),
+                rmtc.track.entities.Model(name="Artifact Model", uri=model_uri),
+            ]
+        )
+        rmtc_sys.push()
+
+        # fresh system so only what was pushed is seen
+        rmtc_sys = self.get_system()
+        found = rmtc_sys.get_artifacts([dataset_uri, model_uri])
+        self.assertEqual(
+            {artifact.name for artifact in found}, {"Artifact Dataset", "Artifact Model"}
+        )
+
+        # a single URI, restricted by category
+        artifact = rmtc_sys.get_artifact(dataset_uri, categories=["Dataset"])
+        self.assertEqual(artifact.name, "Artifact Dataset")
+        self.assertEqual(rmtc_sys.get_artifacts([dataset_uri], categories=["Model"]), [])
+
+        # an unknown URI
+        self.assertIsNone(rmtc_sys.get_artifact(URI("file://localhost/no_such_file.csv")))
+
+
+    def test_damicus(self):
+        """
+        Test that querying the damicus for models gives the correct Damicus string
+        """
+        rmtc_sys = self.get_system()
+        rmtc_sys.delete_all()
+
+        compliance_registry = rmtc_sys._track._compliance_settings.registry
+
+        # Create rights, licenses, and models
+        apache_rights = [
+            rmtc_sys.create_rights(
+                name=compliance_registry.get_right("commercial"),
+            ),
+            # intentionally omit modification rights
+        ]
+
+        modification_right = rmtc_sys.create_rights(
+            name=compliance_registry.get_right("modification"),
+        )
+
+        apache_license = rmtc_sys.create_license(
+            name="Apache-2.0",
+            uri=URI("https://apache.org/licenses/LICENSE-2.0.html"),
+            parties=[rmtc_sys.get_create(Party, name="Mozilla Foundation")], 
+            grants=apache_rights,
+            start=Datetime.now(),
+        )
+
+        foundation_model = rmtc_sys.create_model(
+            name="Foundation Segmentation Model",
+            uri=URI("https://github.com/foundation_model"),
+            author="Big Tech",
+            licenses=[apache_license],
+            infrastructure=Infrastructure.LOCAL,
+        )
+
+        restricted_license = rmtc_sys.create_license(
+            name="Restricted License",
+            excludes=[apache_rights[0]], # commercial
+            start=Datetime.now(),
+        )
+
+        foundation_model_weights = rmtc_sys.create_weights(
+            name="Foundation Segmentation Model Weights",
+            model=foundation_model,
+            author="Big Tech",
+            licenses=[restricted_license],
+        )
+
+        # Create approval on use case and context
+        masking_use = rmtc_sys.create_use(name="Masking")
+        transformational_use = rmtc_sys.create_use(name="Transformational") # Persistence
+        test_context = rmtc_sys.create_context(name="test_show", string="/test_show")
+
+        approval = rmtc_sys.create_approval(
+            name="Test Approval",
+            artifacts=[foundation_model],
+            permitted_uses=[masking_use, transformational_use],
+            contexts=[test_context],
+            infrastructures=[Infrastructure.LOCAL],
+            delivery=DeliveryLevel.INTERNAL,
+        )
+
+        rmtc_sys.push([
+            approval,
+            foundation_model, 
+            foundation_model_weights,
+            apache_license,
+            restricted_license,
+            masking_use,
+            transformational_use,
+            test_context,
+            modification_right,
+            *apache_rights,
+        ])
+
+        solution_classification = "Da:?-M:RM-I:EI-C:OC"
+        deployment_classification = solution_classification + "-Us:IU"
+
+        damicus = rmtc_sys.classify(
+            DamicusClassifier,
+            weights_list=[foundation_model_weights],
+        )[foundation_model_weights.obj_id]
+        self.assertEqual(
+            str(damicus),
+            solution_classification
+        )
+
+        damicus = rmtc_sys.classify(
+            DamicusClassifier,
+            weights_list=[foundation_model_weights],
+            approval=approval,
+        )[foundation_model_weights.obj_id]
+        self.assertEqual(
+            str(damicus),
+            deployment_classification
+        )

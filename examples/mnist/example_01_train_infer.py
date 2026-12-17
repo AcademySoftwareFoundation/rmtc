@@ -15,14 +15,14 @@ import rmtc.core.ops.artifacts.structured.datasets as structured_datasets
 import rmtc.core.ops.train.torch.trainers as torch_trainers
 import rmtc.core.ops.io.oiio.image as image_io
 import rmtc.core.ops.io.torch.models as model_io
-import rmtc.core.ops.io.filesystem.json as structured_io
+import rmtc.core.ops.io.text.values as structured_io
 import rmtc.core.ops.io.filesystem.folders as folder_io
 
 import rmtc.ops.artifacts as artifacts
 import rmtc.ops.assets as assets
 import rmtc.ops.process as process
 from rmtc.core.ops.scheduling.local import schedulers
-from rmtc.core.ops.infer.simple import inferers
+from rmtc.core.ops.infer.local import inferers
 from rmtc.core.ops.process.torch.packagers.tensor import BatchedTorchTensor
 from rmtc.track.entities import Party
 from rmtc import System

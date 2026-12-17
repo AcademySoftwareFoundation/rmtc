@@ -29,7 +29,6 @@ class Watermarker(ABC):
 
 
 class Tracer(ABC):
-
     @abstractmethod
     def trace_sources(self, uris, recurse=False) -> list[URI]:
         """

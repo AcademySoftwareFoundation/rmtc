@@ -11,11 +11,12 @@ from abc import ABC, abstractmethod
 import rmtc.system
 import rmtc.track
 
-from rmtc.track.entities import Dataset
+from rmtc.ops.process import Process
 from rmtc.track.store import Entity
-from rmtc.system import Device, Datetime, RMTCException
-from rmtc.system.objects import OUT, Immutable
+from rmtc.system import Device, Datetime, RMTCException, Infrastructure
+from rmtc.system.objects import OUT, Immutable, IN
 from rmtc.ops.scheduling import Status, Task
+from rmtc.track.entities import Dataset
 
 
 class Inference(rmtc.track.entities.Inference, Task):
@@ -34,6 +35,9 @@ class Inference(rmtc.track.entities.Inference, Task):
         metric=1.0,
         inferer=None,
         solution=None,
+        session=None,
+        infrastructure=None,
+        author=None,
     ):
         super(Inference, self).__init__(
             name=name,
@@ -44,6 +48,9 @@ class Inference(rmtc.track.entities.Inference, Task):
             outputs=outputs,
             metric=metric,
             solution=solution,
+            session=session,
+            infrastructure=infrastructure,
+            author=author,
         )
         self.add_property(
             "inferer",
@@ -91,8 +98,8 @@ class Inference(rmtc.track.entities.Inference, Task):
         with Immutable(self):
             metric, outputs = self.inferer.run(
                 inference=self,
-                asset_manager=rmtc_system.ops.asset_manager,
                 input_range=run_range,
+                rmtc_system=rmtc_system,
             )
 
         return (metric, outputs)
@@ -188,16 +195,37 @@ class Inferer(Entity, ABC):
         self,
         name=None,
         device=Device.GPU,
+        pre_process=None,
+        post_process=None,
+        infrastructure=None,
     ):
         """Initialize the Inferer with model and optional weights."""
         super(Inferer, self).__init__(name=name)
 
         # members
         self.add_property("device", Device, device)
+        self.add_property(
+            "pre_process",
+            [Process],
+            pre_process,
+            direction=IN,
+        )
+        self.add_property(
+            "post_process",
+            [Process],
+            post_process,
+            direction=IN,
+        )
+        self.add_property(
+            "infrastructure",
+            Infrastructure,
+            infrastructure,
+            default=Infrastructure.UNKNOWN,
+        )
 
         # internals
         self._model_instance = None
-        self._model_weights = None
+        self._model_weights = []
 
     def reset(self):
         """
@@ -209,7 +237,7 @@ class Inferer(Entity, ABC):
         between different inference sessions.
         """
         self._model_instance = None
-        self._model_weights = None
+        self._model_weights = []
 
     def get_model_instance(self, inference, asset_manager):
         if self._model_instance is None:
@@ -217,10 +245,12 @@ class Inferer(Entity, ABC):
             if self._model_instance is None:
                 raise rmtc.system.RMTCException(f"Invalid model duplicate {self}")
             asset_manager.read([self._model_instance])
-            if inference.weights is not None:
-                self._model_weights = inference.weights.duplicate()
-                asset_manager.read([self._model_weights])
-                self._model_instance.load_weights(self._model_weights)
+            self._model_weights = []
+            for weights in inference.weights:
+                model_weights = weights.duplicate()
+                self._model_weights.append(model_weights)
+            asset_manager.read(self._model_weights)
+            self._model_instance.load_weights(self._model_weights)
         if self._model_instance is None or not self._model_instance.is_valid():
             raise rmtc.system.RMTCException(f"Invalid model {self._model_instance}")
         self._model_instance.move(self.device)
@@ -229,17 +259,35 @@ class Inferer(Entity, ABC):
     def __call__(
         self,
         inference,
-        asset_manager,
         input_range,
+        asset_manager,
+        secrets,
+        log,
     ) -> (float, (Dataset,)):
-        return self.run(inference, asset_manager, input_range)
+
+        # run it
+        result = self.run(
+            inference,
+            input_range,
+            asset_manager,
+            secrets,
+            log,
+        )
+
+        # the output owns the inferred assets
+        if result:
+            _, datasets = result
+            if datasets:
+                datasets[0].set_as_source()
+
+        return result
 
     @abstractmethod
     def run(
         self,
         inference,
-        asset_manager,
         input_range,
+        rmtc_system,
     ) -> (float, (Dataset,)):
         pass
 

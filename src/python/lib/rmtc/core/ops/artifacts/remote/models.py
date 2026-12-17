@@ -6,7 +6,6 @@ from rmtc.ops.artifacts import Model
 
 
 class RemoteModel(Model):
-
     def __init__(
         self,
         name=None,
@@ -14,10 +13,6 @@ class RemoteModel(Model):
         version=None,
         credentials_id=None,
         uri=None,
-        timeout=None,
-        retries=None,
-        max_batch=None,
-        options=None,
         context=None,
         licenses=None,
         input_names=None,
@@ -44,10 +39,6 @@ class RemoteModel(Model):
             output_packager=output_packager,
         )
         self.add_property("credentials_id", str, credentials_id)
-        self.add_property("timeout", int, timeout)
-        self.add_property("retries", int, retries)
-        self.add_property("max_batch", int, max_batch)
-        self.add_property("options", dict, options)
 
     def reset(self):
         pass
@@ -80,7 +71,7 @@ class RemoteModel(Model):
         raise NotImplementedError()
 
 
-class HTTPModel(Model):
+class HTTPModel(RemoteModel):
     pass
 
 
