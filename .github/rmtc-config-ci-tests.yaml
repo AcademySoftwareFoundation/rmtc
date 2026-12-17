@@ -64,3 +64,6 @@ rmtc_env_manager:
 
 rmtc_jit:
   type_name:    rmtc_sys.JIT.Sync-1.0.0
+
+rmtc_secrets:
+  type_name:    rmtc_core.Secrets.EnvironmentSecrets-1.0.0
