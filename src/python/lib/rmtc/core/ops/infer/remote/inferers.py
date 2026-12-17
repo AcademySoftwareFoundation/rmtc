@@ -36,7 +36,7 @@ class RemoteInferer(Inferer):
         inference,
         input_range,
         rmtc_system,
-    ):
+    ) -> (float, (Dataset)):
         """
         Execute inference on the provided datasets
         """

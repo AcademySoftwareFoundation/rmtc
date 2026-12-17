@@ -1374,7 +1374,7 @@ class Aggregation(Dataset, Table, Artifact):
         remaining = self.empty_row(row)
         return len(remaining) == 0
 
-    def set_as_source(self):
-        super(Aggregation, self).set_as_source()
+    def set_as_source(self, source=True):
+        super(Aggregation, self).set_as_source(source=source)
         for dataset in self.datasets:
-            dataset.set_as_source()
+            dataset.set_as_source(source=source)

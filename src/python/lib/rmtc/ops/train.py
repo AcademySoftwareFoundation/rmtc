@@ -311,9 +311,7 @@ class Trainer(Entity, ABC):
         self,
         run,
         dataset_range,
-        tracker,
-        asset_manager,
-        secrets,
+        rmtc_system,
     ) -> (float, (Model, [Weights], [Checkpoint])):
         pass
 

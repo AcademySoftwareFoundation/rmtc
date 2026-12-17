@@ -27,12 +27,14 @@ class DatasetInferer(Inferer):
     def run(
         self,
         inference,
-        asset_manager,
         input_range,
+        rmtc_system,
     ) -> (float, (Dataset)):
         """
         Execute inference on the provided datasets
         """
+
+        asset_manager = rmtc_system.ops.asset_manager
 
         # validate
         if inference is None:
@@ -119,12 +121,14 @@ class BatchedInferer(Inferer):
     def run(
         self,
         inference,
-        asset_manager,
         input_range,
-    ):
+        rmtc_system,
+    ) -> (float, (Dataset)):
         """
         Execute inference on the provided datasets
         """
+
+        asset_manager = rmtc_system.ops.asset_manager
 
         # validate
         if inference is None:

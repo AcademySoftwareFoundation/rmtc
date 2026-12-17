@@ -4,7 +4,7 @@
 from rmtc.core.ops.artifacts.torch.weights import TorchWeights
 from rmtc.core.ops.artifacts.torch.checkpoints import TorchCheckpoint
 from rmtc.system import RMTCException, Device
-from rmtc.ops.artifacts import Model
+from rmtc.ops.artifacts import Model, Asset
 
 
 class TorchModel(Model):
@@ -87,7 +87,11 @@ class TorchModel(Model):
         """Set the PyTorch model instance."""
         self._model = value
 
-    def run(self, inputs):
+    def run(
+        self,
+        inputs: list[list[Asset]],  # a batch
+        **kwargs,
+    ) -> list[list[Asset]]:
         """
         Execute model inference on input assets.
         """

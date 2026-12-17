@@ -287,9 +287,7 @@ class Inferer(Entity, ABC):
         self,
         inference,
         input_range,
-        asset_manager,
-        secrets,
-        log,
+        rmtc_system,
     ) -> (float, (Dataset,)):
         pass
 
